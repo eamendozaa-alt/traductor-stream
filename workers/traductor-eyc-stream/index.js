@@ -1,0 +1,426 @@
+// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.5.0).
+// Es la versión empaquetada (bundle); incluye el Durable Object SalaStream.
+// Bindings requeridos: SALA_STREAM (Durable Object), secrets DEEPGRAM_API_KEY y ANTHROPIC_API_KEY.
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+
+// index.js
+var LANGS_BCP = {
+  es: "es",
+  en: "en",
+  pt: "pt",
+  fr: "fr",
+  de: "de",
+  it: "it",
+  zh: "zh",
+  ja: "ja",
+  ko: "ko",
+  ru: "ru",
+  ar: "ar"
+};
+var LANG_FLAGS = {
+  es: "\u{1F1EA}\u{1F1F8}",
+  en: "\u{1F1FA}\u{1F1F8}",
+  pt: "\u{1F1E7}\u{1F1F7}",
+  fr: "\u{1F1EB}\u{1F1F7}",
+  de: "\u{1F1E9}\u{1F1EA}",
+  it: "\u{1F1EE}\u{1F1F9}",
+  zh: "\u{1F1E8}\u{1F1F3}",
+  ja: "\u{1F1EF}\u{1F1F5}",
+  ko: "\u{1F1F0}\u{1F1F7}",
+  ru: "\u{1F1F7}\u{1F1FA}",
+  ar: "\u{1F1F8}\u{1F1E6}"
+};
+var VOCAB_BIBLICO = [
+  "Jehov\xE1",
+  "Yahv\xE9",
+  "Elohim",
+  "Mes\xEDas",
+  "Jesucristo",
+  "Zofar",
+  "Eli\xFA",
+  "Bildad",
+  "Elifaz",
+  "Job",
+  "Satan\xE1s",
+  "Salom\xF3n",
+  "Eclesiast\xE9s",
+  "Proverbios",
+  "misericordia",
+  "santidad",
+  "pacto",
+  "tribulaci\xF3n",
+  "redenci\xF3n",
+  "salvaci\xF3n",
+  "gracia",
+  "arrepentimiento",
+  "resurrecci\xF3n",
+  "evangelio",
+  "legalismo"
+].join(",");
+var SalaStream = class {
+  static {
+    __name(this, "SalaStream");
+  }
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.clientes = /* @__PURE__ */ new Map();
+    this.sesiones = /* @__PURE__ */ new Map();
+  }
+  async fetch(request) {
+    if (request.headers.get("Upgrade") !== "websocket") {
+      return new Response("Se requiere WebSocket", { status: 426 });
+    }
+    const url = new URL(request.url);
+    const nombre = url.searchParams.get("nombre") || "Usuario";
+    const rol = url.searchParams.get("rol") || "oyente";
+    const lang = url.searchParams.get("lang") || "es";
+    const vozGenero = url.searchParams.get("vozGenero") || "femenina";
+    const [client, server] = Object.values(new WebSocketPair());
+    server.accept();
+    const wsId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    this.clientes.set(wsId, { ws: server, nombre, rol, lang, vozGenero });
+    this.broadcastInfo();
+    server.addEventListener("message", async (evt) => {
+      if (evt.data instanceof ArrayBuffer) {
+        await this.handleAudioData(evt.data, wsId);
+      } else if (typeof evt.data === "string") {
+        try {
+          const data = JSON.parse(evt.data);
+          await this.handleClientMessage(wsId, data);
+        } catch (e) {
+        }
+      } else if (evt.data instanceof Blob) {
+        const buf = await evt.data.arrayBuffer();
+        await this.handleAudioData(buf, wsId);
+      }
+    });
+    server.addEventListener("close", () => {
+      this.clientes.delete(wsId);
+      this.cerrarSesion(wsId);
+      this.broadcastInfo();
+    });
+    server.addEventListener("error", () => {
+      this.clientes.delete(wsId);
+    });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  async handleClientMessage(wsId, data) {
+    const cliente = this.clientes.get(wsId);
+    if (!cliente) return;
+    if (data.tipo === "iniciar_stream") {
+      const lang = data.lang || cliente.lang || "es";
+      cliente.lang = lang;
+      if (data.vozGenero) cliente.vozGenero = data.vozGenero;
+      if (data.langDestino) cliente.langDestino = data.langDestino;
+      if (data.rol) cliente.rol = data.rol;
+      this.clientes.set(wsId, cliente);
+      console.log(`[INICIAR_STREAM] nombre=${cliente.nombre} lang=${lang} vozGenero=${cliente.vozGenero}`);
+      await this.iniciarSesion(wsId, lang, cliente.nombre);
+    } else if (data.tipo === "detener_stream") {
+      this.cerrarSesion(wsId);
+    } else if (data.tipo === "fin_habla") {
+      const sesion = this.sesiones.get(wsId);
+      if (sesion?.acumulador?.trim()) {
+        const texto = sesion.acumulador.trim();
+        sesion.acumulador = "";
+        await this.traducirYBroadcastDesde(texto, wsId);
+      }
+      this.cerrarSesion(wsId);
+    } else if (data.tipo === "heartbeat") {
+      cliente.lang = data.lang || cliente.lang;
+      if (data.vozGenero) cliente.vozGenero = data.vozGenero;
+      this.clientes.set(wsId, cliente);
+      this.broadcastInfo();
+    }
+  }
+  async handleAudioData(audioData, wsId) {
+    const sesion = this.sesiones.get(wsId);
+    if (sesion?.deepgramWS?.readyState === WebSocket.OPEN) {
+      sesion.deepgramWS.send(audioData);
+    } else {
+      console.log(`[AUDIO] wsId=${wsId} sin sesion o Deepgram cerrado. sesion=${!!sesion} dgState=${sesion?.deepgramWS?.readyState}`);
+    }
+  }
+  async iniciarSesion(wsId, lang, nombre) {
+    this.cerrarSesion(wsId);
+    const dg = await this.crearDeepgramWS(wsId, lang, nombre);
+    const keepaliveInterval = setInterval(() => {
+      const sesion = this.sesiones.get(wsId);
+      if (!sesion) {
+        clearInterval(keepaliveInterval);
+        return;
+      }
+      if (sesion.deepgramWS?.readyState === WebSocket.OPEN) {
+        sesion.deepgramWS.send(JSON.stringify({ type: "KeepAlive" }));
+      }
+    }, 8e3);
+    this.sesiones.set(wsId, {
+      deepgramWS: dg,
+      lang,
+      nombre,
+      vozGenero: this.clientes.get(wsId)?.vozGenero || "femenina",
+      acumulador: "",
+      keepaliveInterval
+    });
+  }
+  cerrarSesion(wsId) {
+    const sesion = this.sesiones.get(wsId);
+    if (sesion) {
+      if (sesion.keepaliveInterval) clearInterval(sesion.keepaliveInterval);
+      if (sesion.silencioTimer) clearTimeout(sesion.silencioTimer);
+      if (sesion.deepgramWS) {
+        try {
+          sesion.deepgramWS.close();
+        } catch {
+        }
+      }
+    }
+    this.sesiones.delete(wsId);
+  }
+  async crearDeepgramWS(wsId, lang, nombre) {
+    const langCode = LANGS_BCP[lang] || "es";
+    const params = new URLSearchParams({
+      model: "nova-2",
+      language: langCode,
+      punctuate: "true",
+      smart_format: "true",
+      interim_results: "true",
+      utterance_end_ms: "1500",
+      vad_events: "true",
+      encoding: "linear16",
+      sample_rate: "16000",
+      keywords: VOCAB_BIBLICO
+    });
+    const dgUrl = `wss://api.deepgram.com/v1/listen?${params}`;
+    const dg = new WebSocket(dgUrl, ["token", this.env.DEEPGRAM_API_KEY]);
+    dg.addEventListener("open", () => {
+      this.broadcast({ tipo: "stream_activo", mensaje: "\u{1F399}️ Streaming en vivo" });
+    });
+    dg.addEventListener("message", async (evt) => {
+      try {
+        const result = JSON.parse(evt.data);
+        if (result?.channel?.alternatives?.[0]?.transcript) {
+          console.log(`[DEEPGRAM] transcript="${result.channel.alternatives[0].transcript}" is_final=${result.is_final}`);
+        }
+        await this.procesarResultado(result, wsId, lang, nombre);
+      } catch (e) {
+      }
+    });
+    dg.addEventListener("close", () => {
+      setTimeout(async () => {
+        const sesion = this.sesiones.get(wsId);
+        if (sesion && sesion.deepgramWS === dg) {
+          try {
+            const nuevoDg = await this.crearDeepgramWS(wsId, lang, nombre);
+            sesion.deepgramWS = nuevoDg;
+          } catch {
+          }
+        }
+      }, 1e3);
+    });
+    dg.addEventListener("error", () => {
+    });
+    return dg;
+  }
+  async procesarResultado(result, wsId, lang, nombre) {
+    const channel = result?.channel;
+    if (!channel) return;
+    const alt = channel.alternatives?.[0];
+    if (!alt?.transcript) return;
+    const texto = alt.transcript.trim();
+    if (!texto) return;
+    const esFinal = result.is_final === true;
+    if (!esFinal) {
+      this.broadcast({ tipo: "transcripcion_parcial", texto, nombre, lang });
+      return;
+    }
+    const sesion = this.sesiones.get(wsId);
+    if (!sesion) return;
+    sesion.acumulador = (sesion.acumulador ? sesion.acumulador + " " : "") + texto;
+    if (sesion.silencioTimer) {
+      clearTimeout(sesion.silencioTimer);
+      sesion.silencioTimer = null;
+    }
+    if (sesion.acumulador.length > 300) {
+      const textoFinal = sesion.acumulador.trim();
+      sesion.acumulador = "";
+      if (textoFinal) await this.traducirYBroadcastDesde(textoFinal, wsId);
+      return;
+    }
+    sesion.silencioTimer = setTimeout(async () => {
+      sesion.silencioTimer = null;
+      const textoFinal = sesion.acumulador?.trim();
+      if (textoFinal) {
+        sesion.acumulador = "";
+        await this.traducirYBroadcastDesde(textoFinal, wsId);
+      }
+    }, 1500);
+  }
+  async traducirYBroadcastDesde(texto, wsId) {
+    const sesion = this.sesiones.get(wsId);
+    const cliente = this.clientes.get(wsId);
+    const langOrigen = sesion?.lang || "es";
+    const nombreHablante = sesion?.nombre || "Usuario";
+    const vozGenero = sesion?.vozGenero || cliente?.vozGenero || "femenina";
+    const idiomasDestino = /* @__PURE__ */ new Set();
+    for (const [id, c] of this.clientes) {
+      if (id !== wsId && c.lang && c.lang !== langOrigen) {
+        idiomasDestino.add(c.lang);
+      }
+    }
+    if (idiomasDestino.size === 0) {
+      idiomasDestino.add(langOrigen === "es" ? "en" : "es");
+    }
+    try {
+      const traducciones = await Promise.all(
+        [...idiomasDestino].map(async (idioma) => {
+          const t = await traducirConClaude(texto, langOrigen, idioma, this.env);
+          return [idioma, t];
+        })
+      );
+      const msg = {
+        tipo: "traduccion",
+        nombre: nombreHablante,
+        langOrigen,
+        original: texto,
+        traducciones: Object.fromEntries(traducciones),
+        vozGenero,
+        hora: (/* @__PURE__ */ new Date()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: true }),
+        ts: Date.now(),
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+      };
+      console.log(`[BROADCAST] "${texto.slice(0, 60)}" vozGenero=${vozGenero}`);
+      this.broadcast(msg);
+    } catch (e) {
+    }
+  }
+  broadcast(msg) {
+    const data = JSON.stringify(msg);
+    for (const [, c] of this.clientes) {
+      if (c.ws.readyState === WebSocket.OPEN) {
+        try {
+          c.ws.send(data);
+        } catch {
+        }
+      }
+    }
+  }
+  broadcastInfo() {
+    const participantes = this.clientes.size;
+    const porLang = {};
+    for (const [, c] of this.clientes) {
+      if (c.lang) porLang[c.lang] = (porLang[c.lang] || 0) + 1;
+    }
+    const resumen = Object.entries(porLang).map(([lang, n]) => ({
+      lang,
+      n,
+      flag: LANG_FLAGS[lang] || "\u{1F310}"
+    }));
+    this.broadcast({ tipo: "sala", participantes, resumen });
+  }
+};
+var index_default = {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization"
+    };
+    if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+    if (url.pathname.startsWith("/stream/")) {
+      const codigo = url.pathname.split("/stream/")[1]?.toUpperCase();
+      if (!codigo || codigo.length !== 4) return new Response("C\xF3digo inv\xE1lido", { status: 400 });
+      const id = env.SALA_STREAM.idFromName(codigo);
+      const sala = env.SALA_STREAM.get(id);
+      return sala.fetch(request);
+    }
+    if (url.pathname === "/traducir" && request.method === "POST")
+      return handleTraducir(request, env, cors);
+    if (url.pathname === "/ping")
+      return new Response(JSON.stringify({ ok: true, version: "stream-1.5.0" }), {
+        headers: { ...cors, "Content-Type": "application/json" }
+      });
+    return new Response("Traductor EyC Streaming activo", { headers: cors });
+  }
+};
+async function handleTraducir(request, env, cors) {
+  try {
+    const { texto, idiomaOrigen, idiomasDestino } = await request.json();
+    if (!texto || !idiomasDestino?.length) return jsonError("Faltan par\xE1metros", 400, cors);
+    const traducciones = await Promise.all(
+      idiomasDestino.map(async (idioma) => {
+        const t = await traducirConClaude(texto, idiomaOrigen, idioma, env);
+        return [idioma, t];
+      })
+    );
+    return new Response(JSON.stringify({
+      traducciones: Object.fromEntries(traducciones),
+      original: texto
+    }), { headers: { ...cors, "Content-Type": "application/json" } });
+  } catch (e) {
+    return jsonError("Error: " + e.message, 500, cors);
+  }
+}
+__name(handleTraducir, "handleTraducir");
+async function traducirConClaude(texto, origen, destino, env) {
+  const N = {
+    es: "Espa\xF1ol",
+    en: "English",
+    pt: "Portugu\xEAs",
+    fr: "Fran\xE7ais",
+    de: "Deutsch",
+    it: "Italiano",
+    zh: "Chino",
+    ja: "Japon\xE9s",
+    ko: "Coreano",
+    ru: "Ruso",
+    ar: "\xC1rabe"
+  };
+  const ctrl = new AbortController();
+  const timeout = setTimeout(() => ctrl.abort(), 6e3);
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": env.ANTHROPIC_API_KEY,
+      "anthropic-version": "2023-06-01"
+    },
+    signal: ctrl.signal,
+    body: JSON.stringify({
+      model: "claude-sonnet-4-6",
+      max_tokens: 600,
+      messages: [{
+        role: "user",
+        content: `Eres un int\xE9rprete simult\xE1neo para predicaciones evang\xE9licas. Traduce del ${N[origen] || origen} al ${N[destino] || destino}.
+
+REGLAS:
+1. Traduce FIEL y NATURAL — como hablar\xEDa un predicador nativo.
+2. T\xE9rminos b\xEDblicos exactos: Se\xF1or→Lord, Jehov\xE1→Jehovah, misericordia→mercy, santidad→holiness, gracia→grace.
+3. Porcentajes: usa "%" nunca "per 100".
+4. Si la frase est\xE1 incompleta, trad\xFAcela tal como est\xE1.
+5. SOLO el texto traducido — sin notas ni explicaciones.
+
+Texto: ${texto}`
+      }]
+    })
+  });
+  clearTimeout(timeout);
+  if (!res.ok) throw new Error("Claude " + res.status);
+  const data = await res.json();
+  return data.content?.[0]?.text?.trim() || "";
+}
+__name(traducirConClaude, "traducirConClaude");
+function jsonError(msg, status, cors) {
+  return new Response(JSON.stringify({ error: msg }), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json" }
+  });
+}
+__name(jsonError, "jsonError");
+export {
+  SalaStream,
+  index_default as default
+};

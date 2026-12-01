@@ -13,3 +13,16 @@ Cloudflare Pages conectado a este repo: cada push a `main` se publica solo
 ## Cambios
 Sube `APP_VERSION` en `index.html` en cada publicación: así las apps abiertas
 muestran el aviso "Nueva versión disponible".
+
+## Backend (`workers/`)
+Copias de referencia del código desplegado en Cloudflare (exportadas el 2026-12-01).
+Editar aquí **no** actualiza el Worker: hay que desplegarlo (wrangler o panel de Cloudflare).
+
+- `workers/traductor-eyc/worker.js` — salas (KV `SALAS`), `/transcribir` y `/tts` (Deepgram), `/traducir` (Claude).
+- `workers/traductor-eyc-stream/index.js` — streaming por WebSocket (Durable Object `SalaStream`).
+- Secrets requeridos en ambos: `DEEPGRAM_API_KEY`, `ANTHROPIC_API_KEY`.
+
+## Pendiente de seguridad
+Los Workers no exigen autenticación y tienen CORS abierto (`*`): cualquiera que conozca
+su URL puede llamar `/traducir`, `/tts` o `/transcribir` y gastar créditos de Anthropic/Deepgram.
+Al agregar el login, validar la sesión o un token **en los Workers**, no solo en la pantalla.
