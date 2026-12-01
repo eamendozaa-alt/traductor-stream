@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════
-// TRADUCTOR EyC — Cloudflare Worker v3.8.0
+// TRADUCTOR EyC — Cloudflare Worker v3.9.0
 // Secrets requeridos: DEEPGRAM_API_KEY, ANTHROPIC_API_KEY
 // KV Binding requerido: SALAS
 // ═══════════════════════════════════════════════════════════════
@@ -34,7 +34,7 @@ export default {
       return handleTTS(request, env, cors);
 
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "kv-3.8.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "kv-3.9.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
 
@@ -219,8 +219,9 @@ async function handleTranscribir(request, env, cors) {
       "gracia","arrepentimiento","resurrección","evangelio","legalismo"
     ];
     // Palabras que Deepgram suele confundir entre sí por sonar parecido
+    // ("graduación" se quitó: el modelo la confundía con "grabación" y casi no se usa en predicaciones)
     const VOCAB_EXTRA = [
-      "grabación","graduación","licenciado","congregación","predicación"
+      "grabación","licenciado","congregación","predicación"
     ];
     const vocabTerminos = [...VOCAB_BIBLICO, ...VOCAB_EXTRA];
     if (contexto) vocabTerminos.push(...extraerKeywords(contexto).split(",").filter(Boolean));

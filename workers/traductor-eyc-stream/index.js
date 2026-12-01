@@ -1,4 +1,4 @@
-// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.9.0).
+// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.10.0).
 // Es la versión empaquetada (bundle); incluye el Durable Object SalaStream.
 // Bindings requeridos: SALA_STREAM (Durable Object), secrets DEEPGRAM_API_KEY y ANTHROPIC_API_KEY.
 var __defProp = Object.defineProperty;
@@ -58,7 +58,6 @@ var VOCAB_BIBLICO = [
   "evangelio",
   "legalismo",
   "grabaci\xF3n",
-  "graduaci\xF3n",
   "licenciado",
   "congregaci\xF3n",
   "predicaci\xF3n"
@@ -381,7 +380,7 @@ var index_default = {
     if (url.pathname === "/traducir" && request.method === "POST")
       return handleTraducir(request, env, cors);
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "stream-1.9.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "stream-1.10.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
     return new Response("Traductor EyC Streaming activo", { headers: cors });
