@@ -1,0 +1,1694 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<meta name="theme-color" content="#0a0f1e"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="Traductor EyC"/>
+<link rel="manifest" href="manifest.json"/>
+<title>Traductor EyC</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#070d1a;--s1:#0f1729;--s2:#141e30;--s3:#1a2540;
+  --indigo:#6366f1;--indigo2:#4f46e5;--indigo3:#3730a3;
+  --emerald:#10b981;--amber:#f59e0b;--red:#ef4444;
+  --text:#f1f5f9;--muted:#64748b;--dim:#1e293b;
+  --card-border:rgba(255,255,255,0.06);
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;overflow:hidden}
+#app{height:100%;display:flex;flex-direction:column}
+.screen{display:none;flex-direction:column;height:100%;overflow-y:auto;padding:0 0 32px;-webkit-overflow-scrolling:touch}
+.screen.active{display:flex}
+
+/* ── SETUP ── */
+.logo{text-align:center;padding:48px 20px 28px}
+.logo-icon{font-size:52px;margin-bottom:10px;display:block}
+.logo h1{font-size:26px;font-weight:700;letter-spacing:-0.5px;color:var(--text)}
+.logo p{color:var(--muted);font-size:13px;margin-top:6px;letter-spacing:0.2px}
+.logo-sub{display:inline-flex;align-items:center;gap:6px;background:rgba(99,102,241,.12);border:1px solid rgba(99,102,241,.25);border-radius:20px;padding:4px 12px;margin-top:10px}
+.logo-sub span{color:#a5b4fc;font-size:11px;font-weight:500}
+.screen-pad{padding:0 16px}
+.card{background:var(--s1);border-radius:16px;padding:16px;margin-bottom:10px;border:1px solid var(--card-border)}
+.clabel{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.inp{width:100%;background:var(--s2);border:1px solid var(--s3);border-radius:12px;padding:12px 14px;color:var(--text);font-size:15px;outline:none;font-family:inherit;transition:border-color .2s}
+.inp:focus{border-color:rgba(99,102,241,.6);background:rgba(99,102,241,.05)}
+.inp::placeholder{color:rgba(255,255,255,.2)}
+.btn{width:100%;padding:16px;border-radius:14px;border:none;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .15s;letter-spacing:0.2px}
+.btn-p{background:var(--indigo);color:#fff}
+.btn-p:active{transform:scale(.98);background:var(--indigo2)}
+.btn-s{background:var(--s2);color:var(--muted);border:1px solid var(--card-border)}
+.btn-s:active{opacity:.7}
+.gap{height:8px}
+
+/* ── HOME ── */
+.home-header{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 0}
+.home-title{font-size:18px;font-weight:700;display:flex;align-items:center;gap:8px}
+.home-title-icon{width:32px;height:32px;border-radius:10px;background:var(--indigo);display:flex;align-items:center;justify-content:center;font-size:16px}
+.icon-btn{background:var(--s1);border:1px solid var(--card-border);border-radius:10px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:16px;cursor:pointer;color:var(--muted)}
+
+/* Rol cards */
+.rol-grid{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.rol-card{background:var(--s1);border:1px solid var(--card-border);border-radius:14px;padding:14px 16px;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:14px}
+.rol-card:active{transform:scale(.98)}
+.rol-card.sel{border-color:rgba(99,102,241,.5);background:rgba(99,102,241,.08)}
+.rol-card.sel .rol-check{opacity:1}
+.rol-icon{width:40px;height:40px;border-radius:10px;background:var(--s2);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.rol-card.sel .rol-icon{background:rgba(99,102,241,.2)}
+.rol-info{flex:1}
+.rol-info h3{font-size:14px;font-weight:600;margin-bottom:2px;color:var(--text)}
+.rol-info p{font-size:12px;color:var(--muted);line-height:1.4}
+.rol-check{width:18px;height:18px;border-radius:50%;background:var(--indigo);display:flex;align-items:center;justify-content:center;font-size:10px;opacity:0;transition:opacity .15s;flex-shrink:0}
+
+/* Lang selects */
+.lsel{background:var(--s2);border:1px solid var(--s3);border-radius:10px;padding:10px 12px;color:var(--text);font-size:14px;cursor:pointer;outline:none;width:100%;-webkit-appearance:none}
+.lang-arrow{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin-bottom:10px}
+.lang-arrow-icon{width:32px;height:32px;background:var(--s2);border-radius:50%;border:1px solid var(--card-border);display:flex;align-items:center;justify-content:center;font-size:14px;cursor:pointer;color:var(--muted)}
+
+/* ── MODO CONTINUO ── */
+.modo-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px;padding:0 14px}
+.modo-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;border-radius:12px;border:1px solid var(--card-border);cursor:pointer;font-size:12px;font-weight:500;transition:all .15s;font-family:inherit;background:var(--s1);color:var(--muted)}
+.modo-btn.off{background:var(--s1);color:var(--muted);border-color:var(--card-border)}
+.modo-btn.on.green{background:rgba(16,185,129,.12);color:var(--emerald);border-color:rgba(16,185,129,.3)}
+.modo-btn.on.amber{background:#f59e0b !important;color:#000 !important;border-color:#f59e0b !important;box-shadow:0 0 16px rgba(245,158,11,.6) !important;font-weight:700 !important}
+.modo-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0}
+.modo-btn.on .modo-dot{animation:blink 1s ease-in-out infinite}
+
+/* ── SALA HEADER ── */
+.sala-topbar{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 12px;border-bottom:1px solid var(--card-border)}
+.sala-info{display:flex;align-items:center;gap:10px}
+.sala-avatar{width:36px;height:36px;border-radius:10px;background:rgba(99,102,241,.2);border:1px solid rgba(99,102,241,.3);display:flex;align-items:center;justify-content:center;font-size:14px}
+.sala-code-new{font-size:16px;font-weight:700;color:var(--text);letter-spacing:2px}
+.sala-peers-new{font-size:11px;color:var(--muted);margin-top:1px}
+.live-badge{display:flex;align-items:center;gap:5px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.25);border-radius:20px;padding:5px 10px}
+.live-dot-green{width:6px;height:6px;border-radius:50%;background:var(--emerald);animation:blink 1.2s ease-in-out infinite}
+.live-badge span{color:var(--emerald);font-size:11px;font-weight:500}
+.sala-actions{display:flex;gap:6px}
+.sala-action-btn{width:32px;height:32px;border-radius:9px;border:1px solid var(--card-border);background:var(--s1);display:flex;align-items:center;justify-content:center;font-size:15px;cursor:pointer;color:var(--muted)}
+
+/* Live transcription */
+.live-box{background:var(--s2);border-radius:12px;padding:12px 14px;margin:10px 14px;min-height:52px;border:1px solid var(--card-border)}
+.live-label{font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:4px;display:flex;align-items:center;gap:5px}
+.live-dot{width:5px;height:5px;border-radius:50%;background:var(--red);animation:blink 1s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+.live-text{font-size:14px;line-height:1.5;color:var(--text)}
+.live-text.dim{color:rgba(255,255,255,.3);font-style:italic}
+
+/* Chat feed */
+.chat-feed{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:8px 14px;-webkit-overflow-scrolling:touch}
+.bubble{max-width:86%;border-radius:16px}
+.bubble.mine{align-self:flex-end;border-bottom-right-radius:4px}
+.bubble.theirs{align-self:flex-start;border-bottom-left-radius:4px}
+.bubble.broadcast{align-self:stretch;border-radius:12px}
+.bubble-inner{padding:10px 13px}
+.bubble.mine .bubble-inner{background:rgba(99,102,241,.2);border:1px solid rgba(99,102,241,.3)}
+.bubble.theirs .bubble-inner{background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.22)}
+.bubble.broadcast .bubble-inner{background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.2)}
+.b-orig{color:rgba(255,255,255,.4);font-size:11px;margin-bottom:4px;line-height:1.4}
+.b-trans{color:var(--text);font-size:13px;font-weight:500;line-height:1.5}
+.b-meta{font-size:10px;color:rgba(255,255,255,.2);margin-top:5px}
+.b-langs{display:flex;flex-direction:column;gap:3px;margin-top:5px}
+.b-lang-row{font-size:13px;color:rgba(255,255,255,.9);line-height:1.5}
+
+/* Status */
+.status{display:flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(99,102,241,.07);border-radius:10px;font-size:12px;color:#a5b4fc;margin:0 14px 8px}
+.spin{animation:spin .8s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Mic bottom area */
+.mic-bottom{padding:12px 14px 20px;border-top:1px solid var(--card-border)}
+.mic-area{display:flex;flex-direction:column;align-items:center;gap:10px}
+.mic-ring{position:relative;display:flex;align-items:center;justify-content:center}
+.pulse-ring{position:absolute;inset:-8px;border-radius:50%;border:2px solid var(--red);animation:pulseRing 1.3s ease-out infinite;opacity:0;pointer-events:none}
+@keyframes pulseRing{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.5);opacity:0}}
+.mic-btn-big{width:72px;height:72px;border-radius:50%;border:none;cursor:pointer;font-size:30px;display:flex;align-items:center;justify-content:center;transition:all .2s}
+.mic-idle{background:var(--indigo)}
+.mic-rec{background:var(--red);animation:micGlow 1.5s ease-in-out infinite}
+@keyframes micGlow{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.4)}50%{box-shadow:0 0 0 12px rgba(239,68,68,0)}}
+.mic-label{font-size:12px;color:var(--muted);text-align:center}
+.bars{display:flex;align-items:flex-end;gap:2px;height:20px}
+.bar{width:3px;border-radius:2px}
+.bars.active .bar{animation:barUp .4s ease-in-out infinite alternate}
+@keyframes barUp{from{height:15%}to{height:95%}}
+.bar:nth-child(2){animation-delay:.06s}.bar:nth-child(3){animation-delay:.12s}
+.bar:nth-child(4){animation-delay:.18s}.bar:nth-child(5){animation-delay:.24s}
+.bar:nth-child(6){animation-delay:.30s}.bar:nth-child(7){animation-delay:.36s}
+.bar:nth-child(8){animation-delay:.42s}
+
+/* Toast */
+#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--s1);border:1px solid var(--card-border);border-radius:12px;padding:10px 18px;font-size:13px;color:var(--text);transition:transform .3s;z-index:999;white-space:nowrap;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{transform:translateX(-50%) translateY(0)}
+
+/* ── OYENTE ── */
+.oyente-wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px}
+.oyente-flag{font-size:56px}
+.oyente-status{font-size:13px;color:var(--muted);text-align:center}
+.translation-live{background:var(--s1);border:1px solid rgba(99,102,241,.2);border-radius:18px;padding:20px 16px;width:100%;text-align:center}
+.tl-orig{font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.4}
+.tl-text{font-size:22px;font-weight:600;line-height:1.4;color:var(--text)}
+
+/* Peers badge */
+.peers-badge{font-size:11px;color:var(--muted)}
+
+select option{background:#0f1729}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- ══ SETUP ══════════════════════════════════════════════ -->
+<div id="screen-setup" class="screen active">
+  <div class="logo">
+    <span class="logo-icon">🌐</span>
+    <h1>Traductor EyC</h1>
+    <p>Alianza CNC · Traducción en tiempo real</p>
+    <div class="logo-sub"><span>✦ Powered by Deepgram + Claude AI</span></div>
+  </div>
+  <div class="screen-pad">
+
+  <div class="card">
+    <div class="clabel">¿Cómo te llamas?</div>
+    <input id="cfg-nombre" class="inp" type="text" placeholder="Ej: Juan, Pastor Carlos..."/>
+  </div>
+
+  <div class="card">
+    <div class="clabel">Voz de traducción</div>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:10px">Elige cómo suena la traducción en tus audífonos</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <button id="voz-femenina" onclick="selVoz('femenina')"
+        style="padding:12px 8px;border-radius:12px;border:2px solid rgba(99,102,241,.5);background:rgba(99,102,241,.2);color:#a5b4fc;cursor:pointer;font-family:inherit;font-size:13px;font-weight:600">
+        👩 Femenina
+      </button>
+      <button id="voz-masculina" onclick="selVoz('masculina')"
+        style="padding:12px 8px;border-radius:12px;border:2px solid transparent;background:var(--s2);color:var(--muted);cursor:pointer;font-family:inherit;font-size:13px;font-weight:600">
+        👨 Masculina
+      </button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="clabel">⚡ Velocidad de voz</div>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:10px">Qué tan rápido suena la traducción</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px" id="vel-btns">
+      <button onclick="selVel(0.9)"  id="vel-0.9"  style="padding:10px 4px;border-radius:10px;border:2px solid transparent;background:var(--s2);color:var(--muted);cursor:pointer;font-family:inherit;font-size:12px;font-weight:600">🐢 0.9x</button>
+      <button onclick="selVel(1.0)"  id="vel-1.0"  style="padding:10px 4px;border-radius:10px;border:2px solid transparent;background:var(--s2);color:var(--muted);cursor:pointer;font-family:inherit;font-size:12px;font-weight:600">▶️ 1.0x</button>
+      <button onclick="selVel(1.15)" id="vel-1.15" style="padding:10px 4px;border-radius:10px;border:2px solid rgba(99,102,241,.5);background:rgba(99,102,241,.2);color:#a5b4fc;cursor:pointer;font-family:inherit;font-size:12px;font-weight:600">🐇 1.15x</button>
+      <button onclick="selVel(1.3)"  id="vel-1.3"  style="padding:10px 4px;border-radius:10px;border:2px solid transparent;background:var(--s2);color:var(--muted);cursor:pointer;font-family:inherit;font-size:12px;font-weight:600">🚀 1.3x</button>
+    </div>
+  </div>
+
+  <button class="btn btn-p" onclick="guardarConfig()">Continuar →</button>
+  <div class="gap"></div>
+  <p style="text-align:center;color:rgba(255,255,255,.15);font-size:11px">Se guarda en tu celular</p>
+  </div>
+</div>
+
+<!-- ══ HOME ═══════════════════════════════════════════════ -->
+<div id="screen-home" class="screen">
+  <div class="home-header">
+    <div class="home-title">
+      <div class="home-title-icon">🌐</div>
+      Traductor EyC
+    </div>
+    <button class="icon-btn" onclick="ir('setup')">⚙️</button>
+  </div>
+
+  <div style="padding:16px 16px 0">
+  <div class="clabel" style="margin-bottom:8px">Tu rol en esta sesión</div>
+  <div class="rol-grid">
+    <div class="rol-card sel" id="rol-orador" onclick="selRol('orador')">
+      <div class="rol-icon">🎤</div>
+      <div class="rol-info">
+        <h3>Orador / Pastor</h3>
+        <p>Hablas tú. Todos escuchan en su idioma.</p>
+      </div>
+      <div class="rol-check">✓</div>
+    </div>
+    <div class="rol-card" id="rol-participante" onclick="selRol('participante')">
+      <div class="rol-icon">💬</div>
+      <div class="rol-info">
+        <h3>Participante</h3>
+        <p>Conversación y reuniones. Hablas y escuchas.</p>
+      </div>
+      <div class="rol-check">✓</div>
+    </div>
+    <div class="rol-card" id="rol-oyente" onclick="selRol('oyente')">
+      <div class="rol-icon">👂</div>
+      <div class="rol-info">
+        <h3>Oyente</h3>
+        <p>Solo escuchas la traducción en tu idioma.</p>
+      </div>
+      <div class="rol-check">✓</div>
+    </div>
+  </div>
+
+  <!-- Idioma origen (orador/participante) -->
+  <div id="bloque-origen" class="card">
+    <div class="clabel">🗣 Yo hablo en</div>
+    <select id="lang-origen" class="lsel"></select>
+  </div>
+
+  <!-- Idioma destino (participante) -->
+  <div id="bloque-destino" class="card" style="display:none">
+    <div class="clabel">🎯 Traducir hacia</div>
+    <select id="lang-destino" class="lsel"></select>
+  </div>
+
+  <!-- Idioma propio del oyente -->
+  <div id="bloque-oyente-lang" class="card" style="display:none">
+    <div class="clabel">👂 Quiero escuchar en</div>
+    <select id="lang-oyente" class="lsel"></select>
+  </div>
+
+  <!-- Sala -->
+  <div class="card">
+    <div class="clabel">🏠 Código de sala</div>
+    <div style="display:flex;gap:8px;margin-bottom:8px">
+      <input id="sala-codigo" class="inp" type="text" maxlength="4" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:6px;font-weight:700;font-size:20px;text-align:center" oninput="this.value=this.value.toUpperCase()"/>
+      <button class="btn btn-s" style="width:auto;padding:0 16px;white-space:nowrap;border-radius:12px" onclick="codigoAleatorio()">Nuevo</button>
+    </div>
+    <p style="font-size:11px;color:var(--muted)">Comparte este código con los demás participantes.</p>
+  </div>
+
+  <button class="btn btn-p" onclick="iniciarSesion()" style="margin-top:4px">Entrar a la sala →</button>
+  </div>
+</div>
+
+<!-- ══ SALA ORADOR / PARTICIPANTE ══════════════════════════ -->
+<div id="screen-sala" class="screen" style="padding:0 0 0">
+
+  <!-- Header -->
+  <div class="sala-topbar">
+    <div class="sala-info">
+      <div class="sala-avatar">🌐</div>
+      <div>
+        <div class="sala-code-new" id="sala-code-display">----</div>
+        <div class="sala-peers-new" id="sala-peers">Conectando...</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <!-- Indicador de conexión WS -->
+      <div id="ws-status" style="display:flex;align-items:center;gap:4px;font-size:11px;padding:3px 8px;border-radius:20px;background:rgba(239,68,68,0.15);color:#f87171">
+        <div style="width:7px;height:7px;border-radius:50%;background:#ef4444;animation:blink 1s ease-in-out infinite"></div>
+        <span id="ws-status-text">Sin conexión</span>
+      </div>
+      <div class="live-badge" id="live-badge" style="display:none">
+        <div class="live-dot-green"></div>
+        <span>En vivo</span>
+      </div>
+      <div class="sala-actions">
+        <button class="sala-action-btn" id="btn-escuchar-otros" onclick="toggleEscucharOtros()" title="Escuchar otros">🔊</button>
+        <button class="sala-action-btn" id="btn-escucharme" onclick="toggleEscucharme()" title="Escucharme">🎧</button>
+        <button class="sala-action-btn" onclick="compartirSala()" title="Compartir">🔗</button>
+        <button class="sala-action-btn" onclick="salirSala()" title="Salir">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Status procesando -->
+  <div id="sala-status" class="status" style="display:none;margin-top:8px">
+    <span class="spin">⟳</span><span id="sala-status-text">Procesando...</span>
+  </div>
+
+  <!-- Transcripción en vivo -->
+  <div class="live-box">
+    <div class="live-label">
+      <div id="live-dot" class="live-dot" style="display:none"></div>
+      <span id="live-label-text">Transcripción</span>
+    </div>
+    <div class="live-text dim" id="live-text">Activa el micrófono para hablar...</div>
+  </div>
+
+  <!-- Chat feed -->
+  <div class="chat-feed" id="chat-feed"></div>
+
+  <!-- Controles inferiores -->
+  <div class="mic-bottom">
+    <!-- Modos -->
+    <div class="modo-row">
+      <button class="modo-btn off" id="btn-stream" onclick="toggleModoStream()">
+        <span class="modo-dot"></span>
+        <span id="stream-label">⚡ Streaming</span>
+      </button>
+    </div>
+
+    <!-- Mic -->
+    <div class="mic-area" style="margin-top:10px">
+      <div class="bars" id="sala-bars" style="color:var(--indigo)">
+        <div class="bar" style="height:30%;background:currentColor"></div>
+        <div class="bar" style="height:50%;background:currentColor"></div>
+        <div class="bar" style="height:70%;background:currentColor"></div>
+        <div class="bar" style="height:40%;background:currentColor"></div>
+        <div class="bar" style="height:60%;background:currentColor"></div>
+        <div class="bar" style="height:80%;background:currentColor"></div>
+        <div class="bar" style="height:45%;background:currentColor"></div>
+        <div class="bar" style="height:55%;background:currentColor"></div>
+      </div>
+      <div class="mic-ring">
+        <div id="pulse-ring" class="pulse-ring" style="display:none;pointer-events:none"></div>
+        <button class="mic-btn-big mic-idle" id="sala-mic"
+          onclick="toggleMic()"
+          ontouchstart="event.preventDefault();toggleMic()">🎙️</button>
+      </div>
+      <div class="mic-label" id="sala-mic-label">Toca para hablar</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SALA OYENTE ══════════════════════════════════════════ -->
+<div id="screen-oyente" class="screen" style="padding:0">
+  <div class="sala-topbar">
+    <div class="sala-info">
+      <div class="sala-avatar">👂</div>
+      <div>
+        <div class="sala-code-new" id="oyente-code-display">----</div>
+        <div class="sala-peers-new" id="oyente-peers">Conectando...</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <div class="live-badge">
+        <div class="live-dot-green"></div>
+        <span id="oyente-status-badge">En vivo</span>
+      </div>
+      <button class="sala-action-btn" onclick="salirSala()">✕</button>
+    </div>
+  </div>
+
+  <div class="oyente-wrap">
+    <div class="oyente-flag" id="oyente-flag">🌐</div>
+    <div class="oyente-status" id="oyente-status">Esperando al orador...</div>
+
+    <div class="translation-live" id="oyente-translation-box">
+      <div class="tl-orig" id="oyente-orig">—</div>
+      <div class="tl-text" id="oyente-trans">La traducción aparecerá aquí</div>
+    </div>
+
+    <div class="bars" id="oyente-bars" style="color:var(--emerald);display:none">
+      <div class="bar" style="background:currentColor"></div>
+      <div class="bar" style="background:currentColor"></div>
+      <div class="bar" style="background:currentColor"></div>
+      <div class="bar" style="background:currentColor"></div>
+      <div class="bar" style="background:currentColor"></div>
+      <div class="bar" style="background:currentColor"></div>
+      <div class="bar" style="background:currentColor"></div>
+      <div class="bar" style="background:currentColor"></div>
+    </div>
+  </div>
+
+  <!-- Mini chat de recepción -->
+  <div class="chat-feed" id="oyente-feed" style="max-height:200px"></div>
+</div>
+
+</div><!-- #app -->
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// DATOS
+// ═══════════════════════════════════════════════════════════
+const LANGS = [
+  {c:"es",n:"Español",f:"🇲🇽",b:"es-MX"},
+  {c:"en",n:"English",f:"🇺🇸",b:"en-US"},
+  {c:"pt",n:"Português",f:"🇧🇷",b:"pt-BR"},
+  {c:"fr",n:"Français",f:"🇫🇷",b:"fr-FR"},
+  {c:"de",n:"Deutsch",f:"🇩🇪",b:"de-DE"},
+  {c:"it",n:"Italiano",f:"🇮🇹",b:"it-IT"},
+  {c:"zh",n:"中文",f:"🇨🇳",b:"zh-CN"},
+  {c:"ja",n:"日本語",f:"🇯🇵",b:"ja-JP"},
+  {c:"ko",n:"한국어",f:"🇰🇷",b:"ko-KR"},
+  {c:"ru",n:"Русский",f:"🇷🇺",b:"ru-RU"},
+  {c:"ar",n:"العربية",f:"🇸🇦",b:"ar-SA"},
+];
+
+// ═══════════════════════════════════════════════════════════
+// ESTADO
+// ═══════════════════════════════════════════════════════════
+const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
+
+// Voces Deepgram Aura-2 confirmadas
+const DEEPGRAM_VOCES = {
+  es: { femenina: "aura-2-estrella-es", masculina: "aura-2-luciano-es" },
+  en: { femenina: "aura-2-thalia-en",   masculina: "aura-2-odysseus-en" },
+  pt: { femenina: "aura-2-thalia-en",   masculina: "aura-2-odysseus-en" },
+  fr: { femenina: "aura-2-thalia-en",   masculina: "aura-2-odysseus-en" },
+  de: { femenina: "aura-2-thalia-en",   masculina: "aura-2-odysseus-en" },
+  it: { femenina: "aura-2-thalia-en",   masculina: "aura-2-odysseus-en" },
+};
+const WORKER_STREAM_URL = "https://traductor-eyc-stream.ea-mendoza-a.workers.dev";
+
+const S = {
+  workerUrl: WORKER_URL,
+  nombre: localStorage.getItem("eyc_nombre") || "",
+  rol: "orador",
+  langOrigen: "es",
+  langDestino: "en",
+  langOyente: "en",
+  codigo: "",
+  ws: null,
+  peers: 1,
+  idiomasActivos: new Set(),  // idiomas de oyentes en sala
+  modoContinuo: false,         // modo predicación
+  streamActivo: null,          // stream del mic continuo
+  modoStream: false,           // streaming en tiempo real (requiere Workers Paid)
+  streamHablando: false,       // participante presionando el botón para hablar
+  streamWS: null,              // WebSocket al Worker streaming (envío de audio)
+  receptorWS: null,            // WebSocket de recepción (mensajes de otros)
+  vozGenero: localStorage.getItem("eyc_voz") || "femenina",
+  vozVelocidad: parseFloat(localStorage.getItem("eyc_vel")) || 1.15,
+  altavozActivo: true,
+  escucharmeActivo: true,
+  enSala: false,
+  audioWorklet: null,          // AudioWorklet para streaming de audio
+  ultimoTexto: "",              // contexto para Groq
+  isRec: false,
+  mediaRec: null,
+  chunks: [],
+};
+
+// ═══════════════════════════════════════════════════════════
+// NAVEGACIÓN
+// ═══════════════════════════════════════════════════════════
+function ir(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  document.getElementById("screen-"+id).classList.add("active");
+  if(id === "setup"){
+    const nombreEl = document.getElementById("cfg-nombre");
+    if(nombreEl && S.nombre) nombreEl.value = S.nombre;
+    selVoz(S.vozGenero);
+    selVel(S.vozVelocidad);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// SETUP
+// ═══════════════════════════════════════════════════════════
+function selVoz(genero){
+  S.vozGenero = genero;
+  localStorage.setItem("eyc_voz", genero);
+  const btnF = document.getElementById("voz-femenina");
+  const btnM = document.getElementById("voz-masculina");
+  if(!btnF || !btnM) return;
+  if(genero === "femenina"){
+    btnF.style.cssText = "padding:12px 8px;border-radius:12px;border:2px solid rgba(99,102,241,.5);background:rgba(99,102,241,.2);color:#a5b4fc;cursor:pointer;font-family:inherit;font-size:13px;font-weight:600";
+    btnM.style.cssText = "padding:12px 8px;border-radius:12px;border:2px solid transparent;background:var(--s2);color:var(--muted);cursor:pointer;font-family:inherit;font-size:13px;font-weight:600";
+  } else {
+    btnM.style.cssText = "padding:12px 8px;border-radius:12px;border:2px solid rgba(99,102,241,.5);background:rgba(99,102,241,.2);color:#a5b4fc;cursor:pointer;font-family:inherit;font-size:13px;font-weight:600";
+    btnF.style.cssText = "padding:12px 8px;border-radius:12px;border:2px solid transparent;background:var(--s2);color:var(--muted);cursor:pointer;font-family:inherit;font-size:13px;font-weight:600";
+  }
+}
+
+function selVel(vel){
+  S.vozVelocidad = vel;
+  localStorage.setItem("eyc_vel", vel);
+  [0.9, 1.0, 1.15, 1.3].forEach(v => {
+    const btn = document.getElementById("vel-" + v);
+    if(!btn) return;
+    if(v === vel){
+      btn.style.borderColor = "rgba(99,102,241,.5)";
+      btn.style.background = "rgba(99,102,241,.2)";
+      btn.style.color = "#a5b4fc";
+    } else {
+      btn.style.borderColor = "transparent";
+      btn.style.background = "var(--s2)";
+      btn.style.color = "var(--muted)";
+    }
+  });
+}
+
+function guardarConfig(){
+  const n = document.getElementById("cfg-nombre").value.trim();
+  if(!n){toast("⚠️ Ingresa tu nombre");return;}
+  localStorage.setItem("eyc_nombre", n);
+  localStorage.setItem("eyc_voz", S.vozGenero);
+  localStorage.setItem("eyc_vel", S.vozVelocidad);
+  S.nombre = n;
+  initHome();
+  ir("home");
+}
+
+// ═══════════════════════════════════════════════════════════
+// HOME
+// ═══════════════════════════════════════════════════════════
+function initHome(){
+  // Poblar selects solo la primera vez
+  const primerSelect = document.getElementById("lang-origen");
+  if(primerSelect.options.length === 0){
+    const opts = LANGS.map(l=>`<option value="${l.c}">${l.f} ${l.n}</option>`).join("");
+    ["lang-origen","lang-destino","lang-oyente"].forEach(id=>{
+      document.getElementById(id).innerHTML = opts;
+    });
+    document.getElementById("lang-destino").value = "en";
+    document.getElementById("lang-oyente").value = "en";
+    codigoAleatorio();
+  }
+}
+
+function selRol(r){
+  S.rol = r;
+  ["orador","participante","oyente"].forEach(x=>{
+    document.getElementById("rol-"+x).classList.toggle("sel", x===r);
+  });
+  document.getElementById("bloque-origen").style.display = r!=="oyente"?"block":"none";
+  document.getElementById("bloque-destino").style.display = r==="participante"?"block":"none";
+  document.getElementById("bloque-oyente-lang").style.display = r==="oyente"?"block":"none";
+}
+
+function codigoAleatorio(){
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const code = Array.from({length:4}, ()=>chars[Math.floor(Math.random()*chars.length)]).join("");
+  document.getElementById("sala-codigo").value = code;
+}
+
+function iniciarSesion(){
+  if(!S.workerUrl){toast("⚠️ Configura la URL del Worker primero");ir("setup");return;}
+  S.codigo = document.getElementById("sala-codigo").value.trim().toUpperCase();
+  if(S.codigo.length !== 4){toast("⚠️ El código debe tener 4 letras");return;}
+  S.langOrigen = document.getElementById("lang-origen")?.value || "es";
+  S.langDestino = document.getElementById("lang-destino")?.value || "en";
+  S.langOyente = document.getElementById("lang-oyente")?.value || "en";
+  conectarWS();
+}
+
+// ═══════════════════════════════════════════════════════════
+// POLLING — pub/sub via KV (usando índice, no timestamp)
+// ═══════════════════════════════════════════════════════════
+let pollTimer = null;
+let ultimoTs = -1;   // timestamp del último mensaje procesado
+
+function conectarWS(){
+  const miLang = S.rol === "oyente" ? S.langOyente : S.langOrigen;
+  // Participante recibe en su idioma destino; orador y oyente en su idioma propio
+  const recepLang = S.rol === "participante" ? S.langDestino : miLang;
+
+  // Oyentes Y Participantes se conectan via WS para recibir mensajes en tiempo real
+  if(S.rol === "oyente" || S.rol === "participante"){
+    conectarReceptorStream(recepLang);
+  }
+
+  publicarMensaje({ tipo: "unirse", nombre: S.nombre, rol: S.rol, lang: miLang });
+  if(S.rol === "oyente") abrirOyente();
+  else abrirSala();
+  iniciarPolling();
+}
+
+// WS de solo recepción — separado del WS de streaming de audio
+async function conectarReceptorStream(lang){
+  try {
+    const wsUrl = WORKER_STREAM_URL
+      .replace("https://","wss://")
+      .replace("http://","ws://")
+      + `/stream/${S.codigo}?nombre=${encodeURIComponent(S.nombre)}&rol=${S.rol}&lang=${lang}&vozGenero=${S.vozGenero}`;
+
+    const ws = new WebSocket(wsUrl);
+    S.receptorWS = ws;
+
+    ws.onopen = () => {
+      try { ws.send(JSON.stringify({ tipo: "heartbeat", lang, vozGenero: S.vozGenero })); } catch {}
+      actualizarWsStatus();
+    };
+    ws.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        manejarMensajeStream(msg);
+      } catch {}
+    };
+    ws.onclose = () => {
+      S.receptorWS = null;
+      actualizarWsStatus();
+      if(S.enSala){
+        setTimeout(() => conectarReceptorStream(lang), 2000);
+      }
+    };
+    ws.onerror = () => {
+      S.receptorWS = null;
+      actualizarWsStatus();
+    };
+  } catch {
+    // Reintentar si falla la conexión inicial
+    if(S.enSala){
+      setTimeout(() => conectarReceptorStream(lang), 2000);
+    }
+  }
+}
+
+// conectarOyenteStream reemplazada por conectarReceptorStream
+
+let heartbeatTimer = null;
+
+// ── Cola de mensajes para ordenar por índice ──
+// Evita que mensajes fuera de orden se salten
+let colaMensajes = [];
+let idsVistos = new Set();
+let procesandoCola = false;
+
+async function procesarCola(){
+  if(procesandoCola || colaMensajes.length === 0) return;
+  procesandoCola = true;
+  // Ordenar por índice antes de procesar
+  colaMensajes.sort((a,b) => (a.ts||0) - (b.ts||0));
+  while(colaMensajes.length > 0){
+    const msg = colaMensajes.shift();
+    manejarMensaje(msg);
+    // Pequeña pausa entre mensajes para no saturar TTS
+    if(colaMensajes.length > 0) await new Promise(r => setTimeout(r, 300));
+  }
+  procesandoCola = false;
+}
+
+function iniciarPolling(){
+  ultimoTs = Date.now();
+  idsVistos = new Set();
+  if(pollTimer) clearInterval(pollTimer);
+  if(heartbeatTimer) clearInterval(heartbeatTimer);
+
+  // Poll cada 5s solo para actualizar participantes
+  pollTimer = setInterval(pollSala, 5000);
+
+  // Heartbeat cada 15s
+  const miLang = S.rol === "oyente" ? S.langOyente : S.langOrigen;
+  heartbeatTimer = setInterval(()=>{
+    publicarMensaje({ tipo: "heartbeat", nombre: S.nombre, rol: S.rol, lang: miLang, vozGenero: S.vozGenero });
+    const wsActivo = S.streamWS || S.receptorWS;
+    if(wsActivo?.readyState === WebSocket.OPEN){
+      try { wsActivo.send(JSON.stringify({ tipo: "heartbeat", lang: miLang, vozGenero: S.vozGenero })); } catch {}
+    }
+  }, 10000);
+}
+
+async function pollSala(){
+  try {
+    const res = await fetch(`${S.workerUrl}/sala/${S.codigo}?desde=${ultimoTs}`);
+    if(!res.ok) return;
+    const data = await res.json();
+
+    if(data.todosLosLangs) S.idiomasActivos = new Set(data.todosLosLangs);
+    actualizarPeers(data.participantes || 1, data.resumen || null);
+    if(data.ultimoTs) ultimoTs = data.ultimoTs;
+
+    // Solo procesar mensajes si NO hay WS activo (fallback)
+    if(!S.receptorWS && !S.modoStream){
+      const nuevos = (data.mensajes || []).filter(m => {
+        if(m.nombre === S.nombre) return false;
+        const id = m.id || `${m.ts}-${m.nombre}`;
+        if(idsVistos.has(id)) return false;
+        idsVistos.add(id);
+        if(idsVistos.size > 200) idsVistos.clear();
+        return true;
+      });
+      if(nuevos.length > 0){
+        colaMensajes.push(...nuevos);
+        procesarCola();
+      }
+    }
+  } catch {}
+}
+
+async function publicarMensaje(msg){
+  try {
+    await fetch(`${S.workerUrl}/sala/${S.codigo}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...msg, nombre: S.nombre })
+    });
+  } catch {}
+}
+
+// Set global para deduplicar mensajes entre WS y polling
+let msgsProcesados = new Set();
+
+function yaVisto(msg){
+  const id = msg.id || `${msg.ts}-${msg.nombre}-${msg.original?.slice(0,20)}`;
+  if(msgsProcesados.has(id)) return true;
+  msgsProcesados.add(id);
+  if(msgsProcesados.size > 300) msgsProcesados.clear();
+  return false;
+}
+
+function manejarMensaje(msg){
+  if(msg.tipo !== "traduccion") return;
+  if(!msg.original) return;
+  if(yaVisto(msg)) return;
+
+  const miLang = S.rol==="oyente" ? S.langOyente : S.langDestino;
+  const texto = msg.traducciones?.[miLang];
+  const soloTexto = S.receptorWS || S.modoStream;
+
+  if(S.rol === "oyente"){
+    if(!soloTexto && texto) recibirOyente(msg);
+  } else {
+    agregarBurbuja(msg, false);
+    if(!soloTexto && texto) hablarAcumulado(texto, miLang, msg.vozGenero);
+  }
+}
+
+function actualizarPeers(n, resumen){
+  S.peers = n;
+  let txt = n === 1 ? "Solo tú" : `${n} en sala`;
+  if(resumen && resumen.length > 0){
+    txt += " · " + resumen.map(r => r.flag + " " + r.n).join("  ");
+  }
+  const el1 = document.getElementById("sala-peers");
+  const el2 = document.getElementById("oyente-peers");
+  if(el1) el1.textContent = txt;
+  if(el2) el2.textContent = txt;
+}
+
+// ═══════════════════════════════════════════════════════════
+// SALA (ORADOR / PARTICIPANTE)
+// ═══════════════════════════════════════════════════════════
+function abrirSala(){
+  S.enSala = true;
+  S.altavozActivo = true;
+  S.escucharmeActivo = true;
+  msgsProcesados = new Set();
+  const lb = document.getElementById('live-badge');
+  if(lb) lb.style.display = 'none';
+  const btnOtros = document.getElementById("btn-escuchar-otros");
+  const btnYo = document.getElementById("btn-escucharme");
+  if(btnOtros){ btnOtros.textContent = "🔊"; btnOtros.style.opacity = "1"; btnOtros.style.background = ""; }
+  if(btnYo){ btnYo.textContent = "🎧"; btnYo.style.opacity = "1"; btnYo.style.background = ""; }
+  document.getElementById("sala-code-display").textContent = S.codigo;
+  limpiarFeed("chat-feed");
+  ir("sala");
+}
+
+function salirSala(){
+  S.enSala = false;
+  // Avisar al KV que salió — fire and forget, no bloquear
+  try {
+    fetch(`${S.workerUrl}/sala/${S.codigo}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tipo: "salir", nombre: S.nombre, rol: S.rol, ts: Date.now() })
+    });
+  } catch {}
+  detenerMic();
+  detenerPolling();
+  detenerStream();
+  detenerTTS();
+  if(S.receptorWS){ try{ S.receptorWS.close(); }catch{} S.receptorWS = null; }
+  ir("home");
+}
+
+function actualizarWsStatus(){
+  const el = document.getElementById("ws-status");
+  const txt = document.getElementById("ws-status-text");
+  if(!el || !txt) return;
+  const conectado = S.receptorWS?.readyState === WebSocket.OPEN;
+  if(conectado){
+    el.style.background = "rgba(16,185,129,0.15)";
+    el.style.color = "#34d399";
+    el.querySelector("div").style.background = "#10b981";
+    el.querySelector("div").style.animation = "none";
+    txt.textContent = "Conectado";
+  } else {
+    el.style.background = "rgba(239,68,68,0.15)";
+    el.style.color = "#f87171";
+    el.querySelector("div").style.background = "#ef4444";
+    el.querySelector("div").style.animation = "blink 1s ease-in-out infinite";
+    txt.textContent = "Reconectando...";
+  }
+}
+
+function toggleEscucharOtros(){
+  S.altavozActivo = !S.altavozActivo;
+  const btn = document.getElementById("btn-escuchar-otros");
+  if(S.altavozActivo){
+    btn.textContent = "🔊";
+    btn.style.opacity = "1";
+    btn.style.background = "";
+    toast("🔊 Escuchar otros: ON");
+  } else {
+    btn.textContent = "🔇";
+    btn.style.opacity = "1";
+    btn.style.background = "rgba(239,68,68,0.3)";
+    detenerTTS();
+    toast("🔇 Escuchar otros: OFF");
+  }
+}
+
+function toggleEscucharme(){
+  S.escucharmeActivo = !S.escucharmeActivo;
+  const btn = document.getElementById("btn-escucharme");
+  if(S.escucharmeActivo){
+    btn.textContent = "🎧";
+    btn.style.opacity = "1";
+    btn.style.background = "";
+    toast("🎧 Escucharme: ON");
+  } else {
+    btn.textContent = "🔕";
+    btn.style.opacity = "1";
+    btn.style.background = "rgba(239,68,68,0.3)";
+    toast("🔕 Escucharme: OFF");
+  }
+}
+
+function compartirSala(){
+  const txt = `Únete al Traductor EyC 🌐\nCódigo de sala: ${S.codigo}`;
+  if(navigator.share) navigator.share({title:"Traductor EyC", text:txt}).catch(()=>{});
+  else navigator.clipboard?.writeText(txt).then(()=>toast("✓ Código copiado"));
+}
+
+// ── Modo normal (toca para hablar) ──
+async function toggleMic(){
+  // Si Streaming activo y soy Participante — push to talk
+  // En modo Streaming, el micrófono del participante funciona igual que el orador
+  if(S.modoStream && S.rol === "participante") return;
+  if(S.modoContinuo){ toggleModoContinuo(); return; }
+
+  // Verificar por clase CSS mic-rec O por S.isRec
+  const btn = document.getElementById("sala-mic");
+  const estaActivo = btn?.classList.contains("mic-rec") || S.isRec;
+  if(estaActivo){ detenerMic(); return; }
+  iniciarMic();
+}
+
+async function iniciarMic(){
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio:{sampleRate:16000, channelCount:1, echoCancellation:true, noiseSuppression:true}
+    });
+    S.chunks = [];
+    const mime = getMime();
+    S.mediaRec = new MediaRecorder(stream, {mimeType: mime});
+    S.mediaRec.ondataavailable = e => { if(e.data.size>0) S.chunks.push(e.data); };
+    S.mediaRec.onstop = async () => {
+      stream.getTracks().forEach(t=>t.stop());
+      const blob = new Blob(S.chunks, {type: mime});
+      if(blob.size > 1000) await procesarAudio(blob);
+      else toast("Audio muy corto, intenta de nuevo");
+    };
+    S.mediaRec.start();
+    S.isRec = true;
+    setMicUI(true);
+  } catch(e){
+    toast("⚠️ Micrófono: " + e.message);
+  }
+}
+
+function detenerMic(){
+  try {
+    if(S.mediaRec && S.isRec){
+      S.mediaRec.stop();
+    }
+  } catch(e) {}
+  S.isRec = false;
+  if(!S.modoContinuo) setMicUI(false);
+  mostrarStatus("⟳ Procesando audio...");
+}
+
+// ── Modo continuo (predicación) ──
+async function toggleModoContinuo(){
+  if(S.modoContinuo){
+    // Apagar modo continuo
+    S.modoContinuo = false;
+    detenerDeteccionSilencio();
+    if(S.streamActivo){ S.streamActivo.getTracks().forEach(t=>t.stop()); S.streamActivo = null; }
+    S.isRec = false;
+    setMicUI(false);
+    document.getElementById("btn-continuo").className = "modo-btn off";
+    document.getElementById("continuo-label").textContent = "Modo predicación";
+    toast("Modo predicación desactivado");
+    return;
+  }
+  // Encender modo continuo
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio:{sampleRate:16000, channelCount:1, echoCancellation:true, noiseSuppression:true}
+    });
+    S.streamActivo = stream;
+    S.modoContinuo = true;
+    document.getElementById("btn-continuo").className = "modo-btn on green";
+    document.getElementById("continuo-label").textContent = "Predicación activa — toca para parar";
+    setMicUI(true);
+    document.getElementById("sala-mic-label").textContent = "Traduciendo automáticamente...";
+    grabarChunk(stream);
+    toast("🎤 Modo predicación activado");
+  } catch(e){
+    toast("⚠️ Micrófono: " + e.message);
+  }
+}
+
+// ── DETECCIÓN DE SILENCIO — corta en pausas naturales del Pastor ──
+// Usa Web Audio API para analizar el volumen en tiempo real
+// Corta cuando detecta silencio de 800ms o máximo 8s de audio
+
+let audioCtx = null;
+let analizador = null;
+let silencioTimer = null;
+let maxChunkTimer = null;
+let mediaRecActivo = null;
+let chunksActivos = [];
+
+function iniciarDeteccionSilencio(stream){
+  if(!S.modoContinuo) return;
+
+  // Crear contexto de audio
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const fuente = audioCtx.createMediaStreamSource(stream);
+  analizador = audioCtx.createAnalyser();
+  analizador.fftSize = 512;
+  analizador.smoothingTimeConstant = 0.3;
+  fuente.connect(analizador);
+
+  iniciarNuevoChunk(stream);
+  monitorearVolumen(stream);
+}
+
+function iniciarNuevoChunk(stream){
+  if(!S.modoContinuo) return;
+  chunksActivos = [];
+  const mime = getMime();
+  const rec = new MediaRecorder(stream, {mimeType: mime});
+  mediaRecActivo = rec;
+  S.mediaRec = rec;
+
+  rec.ondataavailable = e => { if(e.data.size > 0) chunksActivos.push(e.data); };
+  rec.onstop = async () => {
+    const blob = new Blob(chunksActivos, {type: mime});
+    if(blob.size > 1500 && S.modoContinuo){
+      procesarAudio(blob).catch(()=>{});
+    }
+    // Iniciar siguiente chunk inmediatamente
+    if(S.modoContinuo) iniciarNuevoChunk(stream);
+  };
+
+  rec.start(100); // datos cada 100ms para blob continuo
+  S.isRec = true;
+
+  // Máximo 6s por chunk aunque no haya silencio
+  clearTimeout(maxChunkTimer);
+  maxChunkTimer = setTimeout(()=>{
+    if(mediaRecActivo?.state === "recording"){
+      mediaRecActivo.stop();
+    }
+  }, 6000);
+}
+
+function monitorearVolumen(stream){
+  if(!S.modoContinuo || !analizador) return;
+
+  const buffer = new Uint8Array(analizador.frequencyBinCount);
+  let hablando = false;
+  let tiempoHablando = 0;
+
+  function analizar(){
+    if(!S.modoContinuo) return;
+
+    analizador.getByteFrequencyData(buffer);
+    // Calcular volumen promedio
+    const volumen = buffer.reduce((a,b)=>a+b,0) / buffer.length;
+    const UMBRAL_HABLA = 15;    // sensibilidad — ajustable
+    const SILENCIO_MS = 700;    // pausa de 700ms para cortar — Pastor habla rápido
+    const MIN_HABLA_MS = 1000;  // mínimo 1s de habla antes de cortar
+
+    if(volumen > UMBRAL_HABLA){
+      // Hay voz
+      hablando = true;
+      tiempoHablando += 50;
+      clearTimeout(silencioTimer);
+      silencioTimer = null;
+    } else if(hablando && tiempoHablando > MIN_HABLA_MS && !silencioTimer){
+      // Silencio detectado después de hablar suficiente
+      silencioTimer = setTimeout(()=>{
+        if(mediaRecActivo?.state === "recording" && S.modoContinuo){
+          clearTimeout(maxChunkTimer);
+          mediaRecActivo.stop();
+          hablando = false;
+          tiempoHablando = 0;
+          silencioTimer = null;
+        }
+      }, SILENCIO_MS);
+    }
+
+    requestAnimationFrame(analizar);
+  }
+
+  requestAnimationFrame(analizar);
+}
+
+function detenerDeteccionSilencio(){
+  clearTimeout(silencioTimer);
+  clearTimeout(maxChunkTimer);
+  silencioTimer = null;
+  if(mediaRecActivo?.state === "recording") mediaRecActivo.stop();
+  if(audioCtx){ audioCtx.close(); audioCtx = null; }
+  analizador = null;
+  mediaRecActivo = null;
+}
+
+// Mantener grabarChunk como fallback para modo normal (no predicación)
+function grabarChunk(stream){
+  iniciarDeteccionSilencio(stream);
+}
+
+function setMicUI(rec){
+  const btn = document.getElementById("sala-mic");
+  const bars = document.getElementById("sala-bars");
+  const pulse = document.getElementById("pulse-ring");
+  const label = document.getElementById("sala-mic-label");
+  const dot = document.getElementById("live-dot");
+  if(rec){
+    btn.className = "mic-btn-big mic-rec";
+    btn.textContent = "⏹";
+    bars.classList.add("active");
+    if(pulse) pulse.style.display = "block";
+    label.textContent = "Grabando... toca para enviar";
+    if(dot) dot.style.display = "block";
+    document.getElementById("live-label-text").textContent = "Escuchando en vivo";
+    document.getElementById("live-text").textContent = "...";
+    document.getElementById("live-text").className = "live-text dim";
+  } else {
+    btn.className = "mic-btn-big mic-idle";
+    btn.textContent = "🎙️";
+    bars.classList.remove("active");
+    if(pulse) pulse.style.display = "none";
+    label.textContent = "Toca para hablar";
+    if(dot) dot.style.display = "none";
+    document.getElementById("live-label-text").textContent = "Transcripción";
+  }
+}
+
+// Cola de procesamiento paralelo — máximo 2 chunks simultáneos
+let procesandoCount = 0;
+const MAX_PARALELO = 2;
+
+async function procesarAudio(blob){
+  // No acumular más de 2 chunks en paralelo
+  if(procesandoCount >= MAX_PARALELO) return;
+  procesandoCount++;
+
+  try {
+    // ── PASO 1: Transcribir (Deepgram) ──
+    const form = new FormData();
+    form.append("audio", blob, "audio." + getExt());
+    form.append("idioma", S.langOrigen);
+    if(S.ultimoTexto) form.append("contexto", S.ultimoTexto.slice(-120));
+
+    const r1 = await fetch(S.workerUrl + "/transcribir", {method:"POST", body:form});
+    if(!r1.ok){ procesandoCount--; return; }
+    const d1 = await r1.json();
+    const texto = d1.texto?.trim();
+    if(!texto){ procesandoCount--; return; }
+
+    // Mostrar transcripción inmediatamente sin esperar traducción
+    S.ultimoTexto = texto;
+    document.getElementById("live-text").textContent = texto;
+    document.getElementById("live-text").className = "live-text";
+
+    // ── PASO 2: Traducir (Claude) — inmediatamente después de transcribir ──
+    let destinos;
+    if(S.rol === "orador"){
+      destinos = S.idiomasActivos.size > 0
+        ? [...S.idiomasActivos].filter(l => l !== S.langOrigen)
+        : [S.langDestino || "en"];
+      if(destinos.length === 0) destinos = [S.langDestino || "en"];
+    } else {
+      destinos = [S.langDestino];
+    }
+
+    const r2 = await fetch(S.workerUrl + "/traducir", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({texto, idiomaOrigen:S.langOrigen, idiomasDestino:destinos})
+    });
+    if(!r2.ok){ procesandoCount--; return; }
+    const d2 = await r2.json();
+
+    // ── PASO 3: Publicar + mostrar en paralelo ──
+    const msg = {
+      tipo:"traduccion", nombre:S.nombre, rol:S.rol,
+      langOrigen:S.langOrigen, original:texto,
+      traducciones:d2.traducciones, hora:ahora(),
+      vozGenero: S.vozGenero
+    };
+
+    // Si Streaming activo, NO publicar via KV — ya llega por WS
+    // Esto evita duplicados
+    if(!S.modoStream){
+      Promise.all([
+        publicarMensaje(msg),
+        Promise.resolve(agregarBurbuja(msg, true))
+      ]);
+    } else {
+      // Solo mostrar localmente — el WS ya lo broadcast a los demás
+      agregarBurbuja(msg, true);
+    }
+
+    // Reproducir si soy participante y altavoz activo
+    if(S.rol === "participante" && S.escucharmeActivo){
+      const trad = d2.traducciones?.[S.langDestino];
+      if(trad) hablar(trad, S.langDestino);
+    }
+
+  } catch(e){
+    // Silencioso — no interrumpir el flujo de predicación
+  } finally {
+    procesandoCount--;
+    ocultarStatus();
+  }
+}
+
+// Set global para evitar burbujas duplicadas
+const burbujasVistas = new Set();
+
+function agregarBurbuja(msg, mia){
+  const bubbleId = msg.id || `${msg.nombre}-${msg.original?.slice(0,30)}-${Math.floor((msg.ts||Date.now())/2000)}`;
+  if(burbujasVistas.has(bubbleId)) return;
+  burbujasVistas.add(bubbleId);
+  if(burbujasVistas.size > 200) burbujasVistas.clear();
+
+  const feed = document.getElementById("chat-feed");
+  const lOrigen = LANGS.find(l=>l.c===msg.langOrigen);
+  const div = document.createElement("div");
+  let inner = "";
+
+  const vozIcon = (v) => v === "masculina" ? "👨" : v === "femenina" ? "👩" : "👤";
+
+  if(msg.rol === "orador" && !mia){
+    const miLang = S.langDestino || S.langOyente || "en";
+    const miTrad = msg.traducciones?.[miLang] || Object.values(msg.traducciones||{})[0] || "";
+    div.className = "bubble theirs";
+    inner = `<div class="b-orig">${lOrigen?.f||""} ${msg.original}</div>
+      <div class="b-langs"><div class="b-lang-row">${LANGS.find(l=>l.c===miLang)?.f||""} ${miTrad}</div></div>
+      <div class="b-meta">${vozIcon(msg.vozGenero)} ${msg.nombre} · ${msg.hora}</div>`;
+  } else if(mia){
+    const tradesHtml = msg.traducciones
+      ? Object.entries(msg.traducciones).slice(0,3).map(([l,t])=>{
+          const lObj=LANGS.find(x=>x.c===l);
+          return `<div class="b-lang-row">${lObj?.f||""} ${t}</div>`;
+        }).join("")
+      : "";
+    div.className = "bubble mine";
+    inner = `<div class="b-orig">${lOrigen?.f||""} ${msg.original}</div>
+      <div class="b-langs">${tradesHtml}</div>
+      <div class="b-meta">${vozIcon(msg.vozGenero)} ${msg.nombre} · ${msg.hora}</div>`;
+  } else {
+    const miLang = S.langDestino || S.langOrigen || "es";
+    const miTrad = msg.traducciones?.[miLang]
+      || msg.traducciones?.[S.langOrigen]
+      || Object.values(msg.traducciones||{})[0] || "";
+    const lObj = LANGS.find(x=>x.c===miLang);
+    div.className = "bubble theirs";
+    inner = `<div class="b-orig">${lOrigen?.f||""} ${msg.original}</div>
+      <div class="b-langs">${miTrad ? `<div class="b-lang-row">${lObj?.f||""} ${miTrad}</div>` : ""}</div>
+      <div class="b-meta">${vozIcon(msg.vozGenero)} ${msg.nombre} · ${msg.hora}</div>`;
+  }
+
+  div.innerHTML = `<div class="bubble-inner">${inner}</div>`;
+  feed.appendChild(div);
+  feed.scrollTop = feed.scrollHeight;
+}
+
+// ═══════════════════════════════════════════════════════════
+// OYENTE
+// ═══════════════════════════════════════════════════════════
+function abrirOyente(){
+  document.getElementById("oyente-code-display").textContent = S.codigo;
+  const lang = LANGS.find(l=>l.c===S.langOyente);
+  document.getElementById("oyente-flag").textContent = lang?.f || "🌐";
+  document.getElementById("oyente-status").textContent = `Escuchando en ${lang?.n||S.langOyente}`;
+  limpiarFeed("oyente-feed");
+  ir("oyente");
+}
+
+let oyenteStatusTimer = null;
+
+function recibirOyente(msg){
+  const texto = msg.traducciones?.[S.langOyente];
+  if(!texto) return;
+
+  document.getElementById("oyente-orig").textContent = msg.original;
+  document.getElementById("oyente-trans").textContent = texto;
+  document.getElementById("oyente-status").textContent = `${msg.nombre} está hablando...`;
+
+  // Mini burbuja en feed
+  const feed = document.getElementById("oyente-feed");
+  const div = document.createElement("div");
+  div.className = "bubble theirs";
+  div.innerHTML = `<div class="b-orig">${msg.original}</div><div class="b-trans">${texto}</div>`;
+  feed.appendChild(div);
+  feed.scrollTop = feed.scrollHeight;
+
+  // Animación de barras
+  const bars = document.getElementById("oyente-bars");
+  bars.style.display = "flex";
+  bars.classList.add("active");
+
+  // Reproducir traducción
+  hablarAcumulado(texto, S.langOyente, msg.vozGenero);
+
+  // Resetear status después de 8s — si no llega otro chunk
+  clearTimeout(oyenteStatusTimer);
+  oyenteStatusTimer = setTimeout(()=>{
+    bars.classList.remove("active");
+    bars.style.display = "none";
+    document.getElementById("oyente-status").textContent = "Esperando al orador...";
+  }, 8000);
+}
+
+// ── Acumulador TTS del cliente — junta frases cortas antes de hablar ──
+let ttsAcumTimer = null;
+let ttsAcumTexto = "";
+let ttsAcumLang = "";
+let ttsAcumGenero = "";
+
+function hablarAcumulado(texto, lang, genero){
+  if(!texto?.trim()) return;
+  if(!S.altavozActivo) return; // altavoz silenciado
+  ttsAcumTexto = ttsAcumTexto ? ttsAcumTexto + " " + texto : texto;
+  ttsAcumLang = lang;
+  ttsAcumGenero = genero;
+  if(ttsAcumTimer) clearTimeout(ttsAcumTimer);
+  ttsAcumTimer = setTimeout(()=>{
+    ttsAcumTimer = null;
+    const final = ttsAcumTexto.trim();
+    ttsAcumTexto = "";
+    if(final) hablar(final, ttsAcumLang, ttsAcumGenero);
+  }, 1000);
+}
+let audioActual = null;
+let ttsQueue = [];
+let ttsPlaying = false;
+
+function hablar(texto, lang, genero){
+  if(!texto?.trim()) return;
+  // Si hay audio reproduciéndose, encolar. Si la cola tiene más de 1, descartar el más viejo
+  if(ttsQueue.length > 0) ttsQueue = [];
+  ttsQueue.push({ texto, lang, genero });
+  if(!ttsPlaying) procesarColaTTS();
+}
+
+async function procesarColaTTS(){
+  if(ttsPlaying || ttsQueue.length === 0) return;
+  ttsPlaying = true;
+
+  const { texto, lang, genero } = ttsQueue.shift();
+
+  try {
+    const voces = DEEPGRAM_VOCES[lang] || DEEPGRAM_VOCES["en"];
+    const modelo = (genero && voces[genero]) ? voces[genero] : voces[S.vozGenero] || voces["femenina"];
+
+    const res = await fetch(WORKER_URL + "/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texto, modelo })
+    });
+
+    if(!res.ok){ hablarNavegador(texto, lang); }
+    else {
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.playbackRate = S.vozVelocidad;
+      audioActual = audio;
+      await new Promise((resolve) => {
+        audio.onended = () => { URL.revokeObjectURL(url); audioActual = null; resolve(); };
+        audio.onerror = () => { URL.revokeObjectURL(url); audioActual = null; resolve(); };
+        audio.play().catch(() => resolve());
+      });
+    }
+  } catch(e) {
+    hablarNavegador(texto, lang);
+  }
+
+  ttsPlaying = false;
+  if(ttsQueue.length > 0) procesarColaTTS();
+}
+
+// Detener todo el audio inmediatamente (para cuando se sale de sala)
+function detenerTTS(){
+  ttsQueue = [];
+  ttsPlaying = false;
+  if(audioActual){ audioActual.pause(); audioActual = null; }
+  window.speechSynthesis.cancel();
+}
+
+// Fallback: TTS del navegador
+function hablarNavegador(texto, lang, genero){
+  window.speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(texto);
+  const bcp47 = LANGS.find(l=>l.c===lang)?.b || lang;
+  utt.lang = bcp47;
+  const voces = window.speechSynthesis.getVoices();
+  const vozExacta = voces.find(v => v.lang === bcp47);
+  const vozParcial = voces.find(v => v.lang.startsWith(lang + "-"));
+  if(vozExacta) utt.voice = vozExacta;
+  else if(vozParcial) utt.voice = vozParcial;
+  utt.rate = 0.95;
+  window.speechSynthesis.speak(utt);
+}
+
+// ═══════════════════════════════════════════════════════════
+// STATUS
+// ═══════════════════════════════════════════════════════════
+function mostrarStatus(txt){
+  const el = document.getElementById("sala-status");
+  document.getElementById("sala-status-text").textContent = txt;
+  if(el) el.style.display = "flex";
+}
+function ocultarStatus(){
+  const el = document.getElementById("sala-status");
+  if(el) el.style.display = "none";
+}
+
+// ═══════════════════════════════════════════════════════════
+// STREAMING EN TIEMPO REAL — WebSocket + AudioWorklet
+// ═══════════════════════════════════════════════════════════
+
+const audioWorkletCode = `
+class AudioStreamer extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.buffer = [];
+    this.bufferSize = 4096;
+  }
+  process(inputs) {
+    const input = inputs[0]?.[0];
+    if (!input) return true;
+    // Convertir Float32 a PCM16
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i]));
+      this.buffer.push(s < 0 ? s * 32768 : s * 32767);
+    }
+    if (this.buffer.length >= this.bufferSize) {
+      const pcm = new Int16Array(this.buffer.splice(0, this.bufferSize));
+      this.port.postMessage(pcm.buffer, [pcm.buffer]);
+    }
+    return true;
+  }
+}
+registerProcessor('audio-streamer', AudioStreamer);
+`;
+
+async function toggleModoStream(){
+  if(S.modoStream){
+    detenerStream();
+    return;
+  }
+  // Cambiar botón INMEDIATAMENTE
+  const btnStream = document.getElementById("btn-stream");
+  btnStream.className = "modo-btn on amber";
+  btnStream.style.cssText = "background:#f59e0b !important;color:#000 !important;border:2px solid #f59e0b !important;box-shadow:0 0 16px rgba(245,158,11,.6) !important;font-weight:700 !important";
+  document.getElementById("stream-label").textContent = "⏹ DETENER";
+
+  try {
+    const test = await fetch(WORKER_STREAM_URL + "/ping", {signal: AbortSignal.timeout(3000)});
+    if(!test.ok) throw new Error("no ok");
+  } catch {
+    // Revertir botón si falla
+    btnStream.className = "modo-btn off";
+    btnStream.style.cssText = "";
+    document.getElementById("stream-label").textContent = "⚡ Streaming";
+    toast("⚠️ Worker Streaming no disponible");
+    return;
+  }
+  iniciarStream();
+}
+
+async function iniciarStream(){
+  // Cambiar botón INMEDIATAMENTE al tocar
+  const btnStream = document.getElementById("btn-stream");
+  btnStream.className = "modo-btn on amber";
+  btnStream.style.cssText = "background:#f59e0b;color:#000;border:2px solid #f59e0b;box-shadow:0 0 16px rgba(245,158,11,.6);font-weight:700";
+  document.getElementById("stream-label").textContent = "⏹ DETENER";
+
+  try {
+    // 1. Conectar WebSocket al Worker Streaming
+    const wsUrl = WORKER_STREAM_URL
+      .replace("https://","wss://")
+      .replace("http://","ws://")
+      + `/stream/${S.codigo}?nombre=${encodeURIComponent(S.nombre)}&rol=${S.rol}&lang=${S.langOrigen}&vozGenero=${S.vozGenero}`;
+
+    const ws = new WebSocket(wsUrl);
+    S.streamWS = ws;
+
+    ws.onopen = async () => {
+      // 2. Pedir micrófono
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true }
+      });
+      S.streamActivo = stream;
+
+      // 3. Crear AudioWorklet para streaming PCM16
+      const ctx = new AudioContext({ sampleRate: 16000 });
+      const blob = new Blob([audioWorkletCode], { type: "application/javascript" });
+      const blobUrl = URL.createObjectURL(blob);
+      await ctx.audioWorklet.addModule(blobUrl);
+
+      const source = ctx.createMediaStreamSource(stream);
+      const worklet = new AudioWorkletNode(ctx, "audio-streamer");
+
+      worklet.port.onmessage = (e) => {
+        if(ws.readyState === WebSocket.OPEN && S.modoStream){
+          ws.send(e.data);
+        }
+      };
+
+      source.connect(worklet);
+      S.audioWorklet = { ctx, worklet, source };
+
+      ws.send(JSON.stringify({
+        tipo: "iniciar_stream",
+        lang: S.langOrigen,
+        langDestino: S.langDestino || "en",
+        rol: S.rol,
+        vozGenero: S.vozGenero
+      }));
+
+      S.modoStream = true;
+      detenerPolling();
+      const lb = document.getElementById('live-badge');
+      if(lb) lb.style.display = 'flex';
+      const dL = S.rol === "participante" ? LANGS.find(l=>l.c===S.langDestino) : null;
+      document.getElementById("sala-mic-label").textContent = S.rol === "participante"
+        ? `🔴 En vivo → ${dL?.f||""} ${dL?.n||""}`
+        : "🔴 En vivo — traduciendo en tiempo real";
+      setMicUI(true);
+      toast("⚡ Streaming activado");
+    };
+
+    ws.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        manejarMensajeStream(msg);
+      } catch {}
+    };
+
+    ws.onclose = () => {
+      if(S.modoStream) detenerStream();
+    };
+
+    ws.onerror = () => {
+      toast("⚠️ Error de conexión streaming");
+      detenerStream();
+    };
+
+  } catch(e) {
+    toast("⚠️ " + e.message);
+    detenerStream();
+  }
+}
+
+function detenerStream(){
+  S.modoStream = false;
+  iniciarPolling();
+  // Cerrar solo el WS de envío de audio, NO el receptor
+  if(S.streamWS && S.streamWS !== S.receptorWS){
+    try{ S.streamWS.close(); }catch{}
+  }
+  S.streamWS = null;
+  if(S.audioWorklet){
+    try{ S.audioWorklet.source.disconnect(); }catch{}
+    try{ S.audioWorklet.ctx.close(); }catch{}
+    S.audioWorklet = null;
+  }
+  if(S.streamActivo){ S.streamActivo.getTracks().forEach(t=>t.stop()); S.streamActivo = null; }
+  setMicUI(false);
+  const btnStream2 = document.getElementById("btn-stream");
+  btnStream2.className = "modo-btn off";
+  btnStream2.style.cssText = "";
+  document.getElementById("stream-label").textContent = "⚡ Streaming";
+  const lb2 = document.getElementById('live-badge');
+  if(lb2) lb2.style.display = 'none';
+  toast("Streaming detenido");
+}
+
+function manejarMensajeStream(msg){
+  if(msg.tipo === "sala"){
+    actualizarPeers(msg.participantes, msg.resumen);
+    return;
+  }
+
+  if(msg.tipo === "traduccion"){
+    if(yaVisto(msg)) return;
+  }
+
+  // Ignorar mis propios mensajes
+  const esMio = msg.nombre === S.nombre;
+
+  if(msg.tipo === "transcripcion_parcial"){
+    if(esMio && (S.rol === "orador" || S.rol === "participante")){
+      // Yo mismo hablando — mostrar mi propio texto
+      document.getElementById("live-text").textContent = msg.texto;
+      document.getElementById("live-text").className = "live-text dim";
+    } else if(!esMio){
+      if(S.rol === "oyente"){
+        // Oyente ve texto original en tiempo real
+        const origEl = document.getElementById("oyente-orig");
+        if(origEl) origEl.textContent = "✏️ " + msg.texto;
+        document.getElementById("oyente-status").textContent = `${msg.nombre} está hablando...`;
+      } else if(S.rol === "participante"){
+        // Participante ve en el live-box quién está hablando
+        document.getElementById("live-text").textContent = `${msg.nombre}: ${msg.texto}`;
+        document.getElementById("live-text").className = "live-text dim";
+        document.getElementById("live-label-text").textContent = `${msg.nombre} hablando...`;
+      }
+    }
+    return;
+  }
+
+  if(msg.tipo === "traduccion"){
+    // Limpiar texto parcial cuando llega traducción final
+    const liveEl = document.getElementById("live-text");
+    if(liveEl && liveEl.className === "live-text dim"){
+      liveEl.textContent = msg.original || "";
+      liveEl.className = "live-text";
+    }
+    document.getElementById("live-label-text").textContent = "Transcripción";
+
+    if(S.rol === "oyente"){
+      // Oyente: traducción grande + TTS automático
+      if(!esMio) recibirOyenteStream(msg);
+
+    } else if(S.rol === "participante"){
+      // Participante: mostrar en chat
+      if(esMio){
+        // Mi propio mensaje — mostrar en chat como enviado
+        document.getElementById("live-text").textContent = msg.original;
+        document.getElementById("live-text").className = "live-text";
+        document.getElementById("live-label-text").textContent = "Transcripción";
+        agregarBurbuja(msg, true);
+        // En modo streaming, reproducir mi propia traducción como confirmación
+        if(S.modoStream && S.escucharmeActivo){
+          const miTradPropia = msg.traducciones?.[S.langDestino];
+          if(miTradPropia) hablar(miTradPropia, S.langDestino);
+        }
+      } else {
+        // Mensaje de otro participante — mostrar + TTS en mi idioma
+        const miLangTrad = S.langDestino || S.langOrigen;
+        const miTrad = msg.traducciones?.[miLangTrad]
+          || msg.traducciones?.[S.langOrigen]
+          || Object.values(msg.traducciones||{})[0];
+        // Detectar en qué idioma está realmente la traducción
+        const langReal = msg.traducciones?.[miLangTrad] ? miLangTrad
+          : msg.traducciones?.[S.langOrigen] ? S.langOrigen
+          : msg.langOrigen || miLangTrad;
+        if(miTrad && !msg.traducciones?.[S.langOrigen]){
+          msg.traducciones = msg.traducciones || {};
+          msg.traducciones[S.langOrigen] = miTrad;
+        }
+        agregarBurbuja(msg, false);
+        if(miTrad) hablarAcumulado(miTrad, langReal, msg.vozGenero);
+      }
+
+    } else if(S.rol === "orador"){
+      // Orador: mostrar en chat (sus propias traducciones)
+      if(esMio){
+        document.getElementById("live-text").textContent = msg.original;
+        document.getElementById("live-text").className = "live-text";
+        agregarBurbuja(msg, true);
+      }
+    }
+    return;
+  }
+
+  if(msg.tipo === "stream_activo"){
+    mostrarStatus("🔴 En vivo");
+    return;
+  }
+  if(msg.tipo === "error"){
+    toast("⚠️ " + msg.mensaje);
+  }
+}
+
+// ── Oyente recibe traducción via Streaming ──
+let ttsTimer = null;
+
+function recibirOyenteStream(msg){
+  const texto = msg.traducciones?.[S.langOyente];
+  if(!texto) return;
+
+  // Actualizar pantalla del oyente
+  const origEl = document.getElementById("oyente-orig");
+  const transEl = document.getElementById("oyente-trans");
+  const statusEl = document.getElementById("oyente-status");
+
+  if(origEl) origEl.textContent = msg.original;
+  if(transEl) transEl.textContent = texto;
+  if(statusEl) statusEl.textContent = `${msg.nombre} habló`;
+
+  // Historial mini
+  const feed = document.getElementById("oyente-feed");
+  if(feed){
+    const div = document.createElement("div");
+    div.className = "bubble theirs";
+    div.innerHTML = `<div class="b-orig">${msg.original}</div><div class="b-trans">${texto}</div>`;
+    feed.appendChild(div);
+    feed.scrollTop = feed.scrollHeight;
+  }
+
+  // Animación de barras
+  const bars = document.getElementById("oyente-bars");
+  if(bars){
+    bars.style.display = "flex";
+    bars.classList.add("active");
+    clearTimeout(ttsTimer);
+    ttsTimer = setTimeout(()=>{
+      bars.classList.remove("active");
+      bars.style.display = "none";
+      if(statusEl) statusEl.textContent = "Esperando al orador...";
+    }, 5000);
+  }
+
+  // ── TTS AUTOMÁTICO por audífonos ──
+  hablarAcumulado(texto, S.langOyente, msg.vozGenero);
+}
+
+// ═══════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════
+function getMime(){
+  const tipos = ["audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus","audio/mp4"];
+  return tipos.find(t=>MediaRecorder.isTypeSupported(t)) || "audio/webm";
+}
+function getExt(){ const m=getMime(); return m.includes("ogg")?"ogg":m.includes("mp4")?"mp4":"webm"; }
+function ahora(){ return new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",hour12:true}); }
+function limpiarFeed(id){ const el=document.getElementById(id); if(el) el.innerHTML=""; }
+
+let toastTimer;
+function toast(msg){
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.classList.remove("show"), 3200);
+}
+
+// ═══════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════
+window.addEventListener("load", ()=>{
+  window.speechSynthesis.getVoices();
+  if(S.nombre){
+    initHome();
+    ir("home");
+  } else {
+    ir("setup");
+  }
+});
+</script>
+</body>
+</html>
