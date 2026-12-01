@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════
-// TRADUCTOR EyC — Cloudflare Worker v3.4.0
+// TRADUCTOR EyC — Cloudflare Worker v3.5.0
 // Secrets requeridos: DEEPGRAM_API_KEY, ANTHROPIC_API_KEY
 // KV Binding requerido: SALAS
 // ═══════════════════════════════════════════════════════════════
@@ -34,7 +34,7 @@ export default {
       return handleTTS(request, env, cors);
 
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "kv-3.4.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "kv-3.5.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
 
@@ -277,13 +277,13 @@ function extraerKeywords(texto) {
 // ═══════════════════════════════════════════════════════════════
 async function handleTraducir(request, env, cors) {
   try {
-    const { texto, idiomaOrigen, idiomasDestino } = await request.json();
+    const { texto, idiomaOrigen, idiomasDestino, contextoPrevio } = await request.json();
     if (!texto || !idiomaOrigen || !idiomasDestino?.length)
       return jsonError("Faltan parámetros", 400, cors);
 
     const traducciones = await Promise.all(
       idiomasDestino.map(async (idioma) => {
-        const t = await traducirConClaude(texto, idiomaOrigen, idioma, env);
+        const t = await traducirConClaude(texto, idiomaOrigen, idioma, env, contextoPrevio);
         return [idioma, t];
       })
     );
@@ -300,18 +300,34 @@ async function handleTraducir(request, env, cors) {
 
 const cacheTraduccion = new Map();
 
-async function traducirConClaude(texto, origen, destino, env) {
+const NOMBRES_IDIOMA = {
+  es:"Español", en:"English", pt:"Português", fr:"Français",
+  de:"Deutsch", it:"Italiano", zh:"Chino", ja:"Japonés",
+  ko:"Coreano", ru:"Ruso", ar:"Árabe"
+};
+
+const REGLAS_SISTEMA = `Eres un intérprete simultáneo profesional para predicaciones evangélicas.
+
+REGLAS:
+1. Traduce de forma FIEL y NATURAL — como hablaría un predicador nativo en el idioma destino.
+2. Conserva el SENTIDO exacto pero usa gramática natural del idioma destino.
+3. Términos bíblicos exactos: Señor→Lord, Jehová→Jehovah, pueblo escogido→chosen people, misericordia→mercy, santidad→holiness, gracia→grace, apartado→set apart.
+4. Porcentajes: siempre usa "%" no "per 100" ni "percent 100".
+5. Si la frase está incompleta, tradúcela tal como está sin completar ni agregar.
+6. DEVUELVE ÚNICAMENTE la traducción. Sin notas, sin asteriscos, sin explicaciones.`;
+
+async function traducirConClaude(texto, origen, destino, env, contextoPrevio) {
   const cacheKey = `${origen}→${destino}:${texto.trim().toLowerCase().slice(0, 80)}`;
   if (cacheTraduccion.has(cacheKey)) return cacheTraduccion.get(cacheKey);
 
-  const N = {
-    es:"Español", en:"English", pt:"Português", fr:"Français",
-    de:"Deutsch", it:"Italiano", zh:"Chino", ja:"Japonés",
-    ko:"Coreano", ru:"Ruso", ar:"Árabe"
-  };
+  const N = NOMBRES_IDIOMA;
 
   const claudeCtrl = new AbortController();
   const claudeTimeout = setTimeout(() => claudeCtrl.abort(), 6000);
+
+  let mensaje = `Traduce del ${N[origen]||origen} al ${N[destino]||destino}.`;
+  if (contextoPrevio) mensaje += `\nContexto de la frase anterior (NO la traduzcas, solo úsala para mantener coherencia): ${contextoPrevio}`;
+  mensaje += `\n\nTexto: ${texto}`;
 
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -323,21 +339,9 @@ async function traducirConClaude(texto, origen, destino, env) {
     signal: claudeCtrl.signal,
     body: JSON.stringify({
       model: "claude-sonnet-4-6",
-      max_tokens: 600,
-      messages: [{
-        role: "user",
-        content: `Eres un intérprete simultáneo profesional para predicaciones evangélicas. Traduce del ${N[origen]||origen} al ${N[destino]||destino}.
-
-REGLAS:
-1. Traduce de forma FIEL y NATURAL — como hablaría un predicador nativo en ese idioma.
-2. Conserva el SENTIDO exacto pero usa gramática natural del idioma destino.
-3. Términos bíblicos exactos: Señor→Lord, Jehová→Jehovah, pueblo escogido→chosen people, misericordia→mercy, santidad→holiness, gracia→grace, apartado→set apart.
-4. Porcentajes: siempre usa "%" no "per 100" ni "percent 100".
-5. Si la frase está incompleta, tradúcela tal como está sin completar ni agregar.
-6. DEVUELVE ÚNICAMENTE la traducción. Sin notas, sin asteriscos, sin explicaciones.
-
-Texto: ${texto}`
-      }]
+      max_tokens: 400,
+      system: [{ type: "text", text: REGLAS_SISTEMA, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: mensaje }]
     })
   });
 

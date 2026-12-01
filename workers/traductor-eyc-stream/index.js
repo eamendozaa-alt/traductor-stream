@@ -1,4 +1,4 @@
-// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.5.0).
+// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.6.0).
 // Es la versión empaquetada (bundle); incluye el Durable Object SalaStream.
 // Bindings requeridos: SALA_STREAM (Durable Object), secrets DEEPGRAM_API_KEY y ANTHROPIC_API_KEY.
 var __defProp = Object.defineProperty;
@@ -162,6 +162,7 @@ var SalaStream = class {
       nombre,
       vozGenero: this.clientes.get(wsId)?.vozGenero || "femenina",
       acumulador: "",
+      contextoPrevio: "",
       keepaliveInterval
     });
   }
@@ -249,6 +250,14 @@ var SalaStream = class {
       if (textoFinal) await this.traducirYBroadcastDesde(textoFinal, wsId);
       return;
     }
+    // Deepgram ya detectó fin de habla (VAD) — traducir ya, sin esperar el timer de respaldo
+    if (result.speech_final === true) {
+      const textoFinal = sesion.acumulador.trim();
+      sesion.acumulador = "";
+      if (textoFinal) await this.traducirYBroadcastDesde(textoFinal, wsId);
+      return;
+    }
+    // Respaldo corto por si speech_final no llega (antes 1500ms)
     sesion.silencioTimer = setTimeout(async () => {
       sesion.silencioTimer = null;
       const textoFinal = sesion.acumulador?.trim();
@@ -256,7 +265,7 @@ var SalaStream = class {
         sesion.acumulador = "";
         await this.traducirYBroadcastDesde(textoFinal, wsId);
       }
-    }, 1500);
+    }, 700);
   }
   async traducirYBroadcastDesde(texto, wsId) {
     const sesion = this.sesiones.get(wsId);
@@ -264,6 +273,8 @@ var SalaStream = class {
     const langOrigen = sesion?.lang || "es";
     const nombreHablante = sesion?.nombre || "Usuario";
     const vozGenero = sesion?.vozGenero || cliente?.vozGenero || "femenina";
+    const contextoPrevio = sesion?.contextoPrevio || "";
+    const msgId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const idiomasDestino = /* @__PURE__ */ new Set();
     for (const [id, c] of this.clientes) {
       if (id !== wsId && c.lang && c.lang !== langOrigen) {
@@ -273,27 +284,39 @@ var SalaStream = class {
     if (idiomasDestino.size === 0) {
       idiomasDestino.add(langOrigen === "es" ? "en" : "es");
     }
+    if (sesion) sesion.contextoPrevio = texto.slice(-200);
     try {
       const traducciones = await Promise.all(
         [...idiomasDestino].map(async (idioma) => {
-          const t = await traducirConClaude(texto, langOrigen, idioma, this.env);
+          const t = await traducirConClaudeStream(texto, langOrigen, idioma, this.env, contextoPrevio, (parcial) => {
+            this.broadcast({
+              tipo: "traduccion_parcial",
+              id: msgId,
+              nombre: nombreHablante,
+              langOrigen,
+              original: texto,
+              idioma,
+              texto: parcial
+            });
+          });
           return [idioma, t];
         })
       );
       const msg = {
         tipo: "traduccion",
+        id: msgId,
         nombre: nombreHablante,
         langOrigen,
         original: texto,
         traducciones: Object.fromEntries(traducciones),
         vozGenero,
         hora: (/* @__PURE__ */ new Date()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: true }),
-        ts: Date.now(),
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+        ts: Date.now()
       };
       console.log(`[BROADCAST] "${texto.slice(0, 60)}" vozGenero=${vozGenero}`);
       this.broadcast(msg);
     } catch (e) {
+      this.broadcast({ tipo: "error", mensaje: "No se pudo traducir un fragmento: " + e.message });
     }
   }
   broadcast(msg) {
@@ -340,7 +363,7 @@ var index_default = {
     if (url.pathname === "/traducir" && request.method === "POST")
       return handleTraducir(request, env, cors);
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "stream-1.5.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "stream-1.6.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
     return new Response("Traductor EyC Streaming activo", { headers: cors });
@@ -348,11 +371,11 @@ var index_default = {
 };
 async function handleTraducir(request, env, cors) {
   try {
-    const { texto, idiomaOrigen, idiomasDestino } = await request.json();
+    const { texto, idiomaOrigen, idiomasDestino, contextoPrevio } = await request.json();
     if (!texto || !idiomasDestino?.length) return jsonError("Faltan par\xE1metros", 400, cors);
     const traducciones = await Promise.all(
       idiomasDestino.map(async (idioma) => {
-        const t = await traducirConClaude(texto, idiomaOrigen, idioma, env);
+        const t = await traducirConClaude(texto, idiomaOrigen, idioma, env, contextoPrevio);
         return [idioma, t];
       })
     );
@@ -365,20 +388,36 @@ async function handleTraducir(request, env, cors) {
   }
 }
 __name(handleTraducir, "handleTraducir");
-async function traducirConClaude(texto, origen, destino, env) {
-  const N = {
-    es: "Espa\xF1ol",
-    en: "English",
-    pt: "Portugu\xEAs",
-    fr: "Fran\xE7ais",
-    de: "Deutsch",
-    it: "Italiano",
-    zh: "Chino",
-    ja: "Japon\xE9s",
-    ko: "Coreano",
-    ru: "Ruso",
-    ar: "\xC1rabe"
-  };
+
+const NOMBRES_IDIOMA = {
+  es: "Espa\xF1ol", en: "English", pt: "Portugu\xEAs", fr: "Fran\xE7ais",
+  de: "Deutsch", it: "Italiano", zh: "Chino", ja: "Japon\xE9s",
+  ko: "Coreano", ru: "Ruso", ar: "\xC1rabe"
+};
+
+const REGLAS_SISTEMA = `Eres un int\xE9rprete simult\xE1neo profesional para predicaciones evang\xE9licas.
+
+REGLAS:
+1. Traduce de forma FIEL y NATURAL — como hablar\xEDa un predicador nativo en el idioma destino.
+2. Conserva el SENTIDO exacto pero usa gram\xE1tica natural del idioma destino.
+3. T\xE9rminos b\xEDblicos exactos: Se\xF1or→Lord, Jehov\xE1→Jehovah, pueblo escogido→chosen people, misericordia→mercy, santidad→holiness, gracia→grace, apartado→set apart.
+4. Porcentajes: siempre usa "%" no "per 100" ni "percent 100".
+5. Si la frase est\xE1 incompleta, trad\xFAcela tal como est\xE1 sin completar ni agregar.
+6. DEVUELVE \xDANICAMENTE la traducci\xF3n. Sin notas, sin asteriscos, sin explicaciones.`;
+
+function construirMensajeUsuario(texto, origen, destino, contextoPrevio) {
+  const N = NOMBRES_IDIOMA;
+  let msg = `Traduce del ${N[origen] || origen} al ${N[destino] || destino}.`;
+  if (contextoPrevio) msg += `
+Contexto de la frase anterior (NO la traduzcas, solo \xFAsala para mantener coherencia): ${contextoPrevio}`;
+  msg += `
+
+Texto: ${texto}`;
+  return msg;
+}
+__name(construirMensajeUsuario, "construirMensajeUsuario");
+
+async function traducirConClaude(texto, origen, destino, env, contextoPrevio) {
   const ctrl = new AbortController();
   const timeout = setTimeout(() => ctrl.abort(), 6e3);
   const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -391,20 +430,9 @@ async function traducirConClaude(texto, origen, destino, env) {
     signal: ctrl.signal,
     body: JSON.stringify({
       model: "claude-sonnet-4-6",
-      max_tokens: 600,
-      messages: [{
-        role: "user",
-        content: `Eres un int\xE9rprete simult\xE1neo para predicaciones evang\xE9licas. Traduce del ${N[origen] || origen} al ${N[destino] || destino}.
-
-REGLAS:
-1. Traduce FIEL y NATURAL — como hablar\xEDa un predicador nativo.
-2. T\xE9rminos b\xEDblicos exactos: Se\xF1or→Lord, Jehov\xE1→Jehovah, misericordia→mercy, santidad→holiness, gracia→grace.
-3. Porcentajes: usa "%" nunca "per 100".
-4. Si la frase est\xE1 incompleta, trad\xFAcela tal como est\xE1.
-5. SOLO el texto traducido — sin notas ni explicaciones.
-
-Texto: ${texto}`
-      }]
+      max_tokens: 400,
+      system: [{ type: "text", text: REGLAS_SISTEMA, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: construirMensajeUsuario(texto, origen, destino, contextoPrevio) }]
     })
   });
   clearTimeout(timeout);
@@ -413,6 +441,59 @@ Texto: ${texto}`
   return data.content?.[0]?.text?.trim() || "";
 }
 __name(traducirConClaude, "traducirConClaude");
+
+async function traducirConClaudeStream(texto, origen, destino, env, contextoPrevio, onPartial) {
+  const ctrl = new AbortController();
+  // El timeout cubre la conexión Y la lectura del stream completo (no solo la llegada de headers)
+  const timeout = setTimeout(() => ctrl.abort(), 10e3);
+  try {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": env.ANTHROPIC_API_KEY,
+        "anthropic-version": "2023-06-01"
+      },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        max_tokens: 400,
+        stream: true,
+        system: [{ type: "text", text: REGLAS_SISTEMA, cache_control: { type: "ephemeral" } }],
+        messages: [{ role: "user", content: construirMensajeUsuario(texto, origen, destino, contextoPrevio) }]
+      })
+    });
+    if (!res.ok || !res.body) throw new Error("Claude " + res.status);
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let acumulado = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lineas = buffer.split("\n");
+      buffer = lineas.pop() || "";
+      for (const linea of lineas) {
+        if (!linea.startsWith("data: ")) continue;
+        const payload = linea.slice(6).trim();
+        if (!payload || payload === "[DONE]") continue;
+        try {
+          const evt = JSON.parse(payload);
+          if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
+            acumulado += evt.delta.text;
+            if (onPartial) onPartial(acumulado);
+          }
+        } catch {}
+      }
+    }
+    return acumulado.trim();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+__name(traducirConClaudeStream, "traducirConClaudeStream");
 function jsonError(msg, status, cors) {
   return new Response(JSON.stringify({ error: msg }), {
     status,

@@ -436,7 +436,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-01.4";
+const APP_VERSION = "2026-12-01.5";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1127,24 +1127,34 @@ function setMicUI(rec){
   }
 }
 
-// Cola de procesamiento paralelo — máximo 2 chunks simultáneos
+// Cola de procesamiento paralelo — máximo 2 chunks simultáneos, el resto se encola (no se descarta)
 let procesandoCount = 0;
 const MAX_PARALELO = 2;
+const MAX_COLA = 3;
+const colaAudio = [];
 
-async function procesarAudio(blob){
-  // No acumular más de 2 chunks en paralelo
-  if(procesandoCount >= MAX_PARALELO) return;
+function procesarAudio(blob){
+  if(procesandoCount >= MAX_PARALELO){
+    if(colaAudio.length >= MAX_COLA) colaAudio.shift(); // si se satura, prioriza lo más reciente
+    colaAudio.push(blob);
+    return Promise.resolve();
+  }
+  return ejecutarProcesarAudio(blob);
+}
+
+async function ejecutarProcesarAudio(blob){
   procesandoCount++;
+  const contextoPrevio = S.ultimoTexto;
 
   try {
     // ── PASO 1: Transcribir (Deepgram) ──
     const form = new FormData();
     form.append("audio", blob, "audio." + getExt());
     form.append("idioma", S.langOrigen);
-    if(S.ultimoTexto) form.append("contexto", S.ultimoTexto.slice(-120));
+    if(contextoPrevio) form.append("contexto", contextoPrevio.slice(-120));
 
     const r1 = await fetch(S.workerUrl + "/transcribir", {method:"POST", body:form});
-    if(!r1.ok) return;
+    if(!r1.ok){ toast("⚠️ No se pudo transcribir ese fragmento"); return; }
     const d1 = await r1.json();
     const texto = d1.texto?.trim();
     if(!texto) return;
@@ -1168,9 +1178,12 @@ async function procesarAudio(blob){
     const r2 = await fetch(S.workerUrl + "/traducir", {
       method:"POST",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({texto, idiomaOrigen:S.langOrigen, idiomasDestino:destinos})
+      body:JSON.stringify({
+        texto, idiomaOrigen:S.langOrigen, idiomasDestino:destinos,
+        contextoPrevio: contextoPrevio ? contextoPrevio.slice(-200) : undefined
+      })
     });
-    if(!r2.ok) return;
+    if(!r2.ok){ toast("⚠️ No se pudo traducir ese fragmento"); return; }
     const d2 = await r2.json();
 
     // ── PASO 3: Publicar + mostrar en paralelo ──
@@ -1200,10 +1213,13 @@ async function procesarAudio(blob){
     }
 
   } catch(e){
-    // Silencioso — no interrumpir el flujo de predicación
+    toast("⚠️ Error de red procesando audio");
   } finally {
     procesandoCount--;
     ocultarStatus();
+    if(colaAudio.length > 0){
+      ejecutarProcesarAudio(colaAudio.shift());
+    }
   }
 }
 
@@ -1606,6 +1622,18 @@ function manejarMensajeStream(msg){
         document.getElementById("live-text").className = "live-text dim";
         document.getElementById("live-label-text").textContent = `${msg.nombre} hablando...`;
       }
+    }
+    return;
+  }
+
+  if(msg.tipo === "traduccion_parcial"){
+    // Traducción llegando en vivo (streaming de Claude) — se ve crecer antes del mensaje final
+    if(esMio) return;
+    if(S.rol === "oyente" && msg.idioma === S.langOyente){
+      const transEl = document.getElementById("oyente-trans");
+      if(transEl) transEl.textContent = msg.texto;
+      const statusEl = document.getElementById("oyente-status");
+      if(statusEl) statusEl.textContent = `${msg.nombre} está hablando...`;
     }
     return;
   }
