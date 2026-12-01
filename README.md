@@ -6,6 +6,12 @@ Frontend de **Traductor EyC** (PWA de traducción en tiempo real para Alianza CN
 - `manifest.json` — manifiesto de la PWA.
 - Backend: Workers de Cloudflare `traductor-eyc` y `traductor-eyc-stream` (no están en este repo).
 
+## Correr en local
+Windows: doble clic en `iniciar-local.bat` (usa Python o Node.js) y se abre `http://localhost:8080`.
+Cualquier sistema: `python3 -m http.server 8080` dentro de esta carpeta y abrir `http://localhost:8080`.
+Hay que usar `localhost` (no abrir el archivo con doble clic): el micrófono lo exige.
+La app local usa los Workers reales de Cloudflare (tienen CORS abierto).
+
 ## Publicar
 Cloudflare Pages conectado a este repo: cada push a `main` se publica solo
 (sin comando de compilación, directorio de salida `/`).
