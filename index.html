@@ -1088,10 +1088,10 @@ async function procesarAudio(blob){
     if(S.ultimoTexto) form.append("contexto", S.ultimoTexto.slice(-120));
 
     const r1 = await fetch(S.workerUrl + "/transcribir", {method:"POST", body:form});
-    if(!r1.ok){ procesandoCount--; return; }
+    if(!r1.ok) return;
     const d1 = await r1.json();
     const texto = d1.texto?.trim();
-    if(!texto){ procesandoCount--; return; }
+    if(!texto) return;
 
     // Mostrar transcripción inmediatamente sin esperar traducción
     S.ultimoTexto = texto;
@@ -1114,7 +1114,7 @@ async function procesarAudio(blob){
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({texto, idiomaOrigen:S.langOrigen, idiomasDestino:destinos})
     });
-    if(!r2.ok){ procesandoCount--; return; }
+    if(!r2.ok) return;
     const d2 = await r2.json();
 
     // ── PASO 3: Publicar + mostrar en paralelo ──
