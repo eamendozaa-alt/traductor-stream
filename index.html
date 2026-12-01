@@ -153,6 +153,14 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 .peers-badge{font-size:11px;color:var(--muted)}
 
 select option{background:#0f1729}
+
+/* ── AVISO DE ACTUALIZACIÓN ── */
+#upd-banner{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:9999;display:none;align-items:center;gap:10px;background:var(--indigo2);color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.45);font-size:14px;font-weight:600}
+#upd-banner.show{display:flex}
+#upd-banner span{flex:1}
+#upd-banner button{border:none;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+#upd-ok{background:#fff;color:var(--indigo3)}
+#upd-no{background:rgba(255,255,255,.18);color:#fff}
 </style>
 </head>
 <body>
@@ -427,6 +435,8 @@ const LANGS = [
 // ═══════════════════════════════════════════════════════════
 // ESTADO
 // ═══════════════════════════════════════════════════════════
+// Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
+const APP_VERSION = "2026-12-01.1";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1708,6 +1718,45 @@ function getMime(){
 function getExt(){ const m=getMime(); return m.includes("ogg")?"ogg":m.includes("mp4")?"mp4":"webm"; }
 function ahora(){ return new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",hour12:true}); }
 function limpiarFeed(id){ const el=document.getElementById(id); if(el) el.innerHTML=""; }
+
+// ── Aviso de nueva versión ──
+let versionNueva = null;
+async function buscarActualizacion(){
+  if(versionNueva) return;
+  try {
+    const u = new URL(location.href);
+    u.search = ""; u.hash = "";
+    u.searchParams.set("_chk", Date.now());
+    const r = await fetch(u, {cache:"no-store"});
+    if(!r.ok) return;
+    const m = (await r.text()).match(/const APP_VERSION = "([^"]+)"/);
+    if(m && m[1] !== APP_VERSION){ versionNueva = m[1]; mostrarAvisoActualizacion(); }
+  } catch {}
+}
+
+function mostrarAvisoActualizacion(){
+  let b = document.getElementById("upd-banner");
+  if(!b){
+    b = document.createElement("div");
+    b.id = "upd-banner";
+    b.innerHTML = '<span>🔄 Nueva versión disponible</span><button id="upd-no">Luego</button><button id="upd-ok">Actualizar</button>';
+    document.body.appendChild(b);
+    document.getElementById("upd-no").onclick = ()=>b.classList.remove("show");
+    document.getElementById("upd-ok").onclick = aplicarActualizacion;
+  }
+  b.classList.add("show");
+}
+
+function aplicarActualizacion(){
+  if(S.enSala && !confirm("Estás dentro de una sala. Al actualizar se cerrará y tendrás que volver a entrar. ¿Actualizar ahora?")) return;
+  const u = new URL(location.href);
+  u.searchParams.set("_v", versionNueva || Date.now());
+  location.replace(u.toString());
+}
+
+setTimeout(buscarActualizacion, 4000);
+setInterval(buscarActualizacion, 5*60*1000);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) buscarActualizacion(); });
 
 let toastTimer;
 function toast(msg){
