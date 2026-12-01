@@ -268,8 +268,9 @@ select option{background:#0f1729}
     <div style="display:flex;gap:8px;margin-bottom:8px">
       <input id="sala-codigo" class="inp" type="text" maxlength="4" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:6px;font-weight:700;font-size:20px;text-align:center" oninput="this.value=this.value.toUpperCase()"/>
       <button class="btn btn-s" style="width:auto;padding:0 16px;white-space:nowrap;border-radius:12px" onclick="codigoAleatorio()">Nuevo</button>
+      <button class="btn btn-s" style="width:auto;padding:0 16px;white-space:nowrap;border-radius:12px" onclick="compartirSala()" title="Compartir link">🔗</button>
     </div>
-    <p style="font-size:11px;color:var(--muted)">Comparte este código con los demás participantes.</p>
+    <p style="font-size:11px;color:var(--muted)">Comparte el link con los demás: entrarán directo a esta sala.</p>
   </div>
 
   <button class="btn btn-p" onclick="iniciarSesion()" style="margin-top:4px">Entrar a la sala →</button>
@@ -372,6 +373,7 @@ select option{background:#0f1729}
         <div class="live-dot-green"></div>
         <span id="oyente-status-badge">En vivo</span>
       </div>
+      <button class="sala-action-btn" onclick="compartirSala()" title="Compartir">🔗</button>
       <button class="sala-action-btn" onclick="salirSala()">✕</button>
     </div>
   </div>
@@ -526,6 +528,7 @@ function guardarConfig(){
   S.nombre = n;
   initHome();
   ir("home");
+  aplicarLinkEntrada();
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -845,10 +848,48 @@ function toggleEscucharme(){
   }
 }
 
+function linkSala(codigo, rol){
+  const u = new URL(location.href);
+  u.search = ""; u.hash = "";
+  u.searchParams.set("sala", codigo);
+  u.searchParams.set("rol", rol || "oyente");
+  return u.toString();
+}
+
 function compartirSala(){
-  const txt = `Únete al Traductor EyC 🌐\nCódigo de sala: ${S.codigo}`;
-  if(navigator.share) navigator.share({title:"Traductor EyC", text:txt}).catch(()=>{});
-  else navigator.clipboard?.writeText(txt).then(()=>toast("✓ Código copiado"));
+  const codigo = S.enSala
+    ? S.codigo
+    : document.getElementById("sala-codigo").value.trim().toUpperCase();
+  if(codigo.length !== 4){ toast("⚠️ El código debe tener 4 letras"); return; }
+  const url = linkSala(codigo, "oyente");
+  const txt = `Únete al Traductor EyC 🌐\nSala: ${codigo}`;
+  if(navigator.share){
+    navigator.share({title:"Traductor EyC", text:txt, url}).catch(()=>{});
+  } else if(navigator.clipboard?.writeText){
+    navigator.clipboard.writeText(`${txt}\n${url}`)
+      .then(()=>toast("✓ Link copiado"))
+      .catch(()=>prompt("Copia este link:", url));
+  } else {
+    prompt("Copia este link:", url);
+  }
+}
+
+// Link directo: ?sala=ABCD&rol=oyente|participante|orador
+const LINK_ENTRADA = (()=>{
+  try {
+    const q = new URLSearchParams(location.search);
+    const sala = (q.get("sala")||"").trim().toUpperCase();
+    if(!/^[A-Z]{4}$/.test(sala)) return null;
+    const rol = ["orador","participante","oyente"].includes(q.get("rol")) ? q.get("rol") : "oyente";
+    return {sala, rol};
+  } catch { return null; }
+})();
+
+function aplicarLinkEntrada(){
+  if(!LINK_ENTRADA) return;
+  document.getElementById("sala-codigo").value = LINK_ENTRADA.sala;
+  selRol(LINK_ENTRADA.rol);
+  toast(`🏠 Sala ${LINK_ENTRADA.sala} lista — elige tu idioma y entra`);
 }
 
 // ── Modo normal (toca para hablar) ──
@@ -1685,6 +1726,7 @@ window.addEventListener("load", ()=>{
   if(S.nombre){
     initHome();
     ir("home");
+    aplicarLinkEntrada();
   } else {
     ir("setup");
   }
