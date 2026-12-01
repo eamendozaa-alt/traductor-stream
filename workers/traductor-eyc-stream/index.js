@@ -1,4 +1,4 @@
-// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.8.0).
+// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.9.0).
 // Es la versión empaquetada (bundle); incluye el Durable Object SalaStream.
 // Bindings requeridos: SALA_STREAM (Durable Object), secrets DEEPGRAM_API_KEY y ANTHROPIC_API_KEY.
 var __defProp = Object.defineProperty;
@@ -62,7 +62,7 @@ var VOCAB_BIBLICO = [
   "licenciado",
   "congregaci\xF3n",
   "predicaci\xF3n"
-].join(",");
+];
 var SalaStream = class {
   static {
     __name(this, "SalaStream");
@@ -189,8 +189,10 @@ var SalaStream = class {
   }
   async crearDeepgramWS(wsId, lang, nombre) {
     const langCode = LANGS_BCP[lang] || "es";
+    // nova-3 + keyterm: reemplaza al viejo nova-2 + keywords, mejor precisión
+    // y vocabulario personalizado (hasta 90% más de reconocimiento de términos clave)
     const params = new URLSearchParams({
-      model: "nova-2",
+      model: "nova-3",
       language: langCode,
       punctuate: "true",
       smart_format: "true",
@@ -199,8 +201,8 @@ var SalaStream = class {
       vad_events: "true",
       encoding: "linear16",
       sample_rate: "16000",
-      keywords: VOCAB_BIBLICO
     });
+    for (const termino of VOCAB_BIBLICO) params.append("keyterm", termino);
     const dgUrl = `wss://api.deepgram.com/v1/listen?${params}`;
     const dg = new WebSocket(dgUrl, ["token", this.env.DEEPGRAM_API_KEY]);
     dg.addEventListener("open", () => {
@@ -379,7 +381,7 @@ var index_default = {
     if (url.pathname === "/traducir" && request.method === "POST")
       return handleTraducir(request, env, cors);
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "stream-1.8.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "stream-1.9.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
     return new Response("Traductor EyC Streaming activo", { headers: cors });

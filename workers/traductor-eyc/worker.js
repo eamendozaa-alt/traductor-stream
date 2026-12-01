@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════
-// TRADUCTOR EyC — Cloudflare Worker v3.7.0
+// TRADUCTOR EyC — Cloudflare Worker v3.8.0
 // Secrets requeridos: DEEPGRAM_API_KEY, ANTHROPIC_API_KEY
 // KV Binding requerido: SALAS
 // ═══════════════════════════════════════════════════════════════
@@ -34,7 +34,7 @@ export default {
       return handleTTS(request, env, cors);
 
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "kv-3.7.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "kv-3.8.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
 
@@ -222,19 +222,18 @@ async function handleTranscribir(request, env, cors) {
     const VOCAB_EXTRA = [
       "grabación","graduación","licenciado","congregación","predicación"
     ];
-    const vocabBase = [...VOCAB_BIBLICO, ...VOCAB_EXTRA].join(",");
+    const vocabTerminos = [...VOCAB_BIBLICO, ...VOCAB_EXTRA];
+    if (contexto) vocabTerminos.push(...extraerKeywords(contexto).split(",").filter(Boolean));
 
-    const keywordsFinal = contexto
-      ? `${vocabBase},${extraerKeywords(contexto)}`
-      : vocabBase;
-
+    // nova-3 + keyterm: reemplaza al viejo nova-2 + keywords, mejor precisión
+    // y vocabulario personalizado (hasta 90% más de reconocimiento de términos clave)
     const params = new URLSearchParams({
-      model: "nova-2",
+      model: "nova-3",
       language: langCode,
       punctuate: "true",
       smart_format: "true",
-      keywords: keywordsFinal,
     });
+    for (const termino of vocabTerminos) params.append("keyterm", termino);
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
