@@ -436,7 +436,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-01.7";
+const APP_VERSION = "2026-12-01.8";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -450,8 +450,20 @@ const DEEPGRAM_VOCES = {
 };
 const WORKER_STREAM_URL = "https://traductor-eyc-stream.ea-mendoza-a.workers.dev";
 
+// Identidad única de este dispositivo/sesión — evita confundir mensajes propios
+// con los de otra persona que use el mismo nombre (dos "Eduardo" en la misma sala, etc.)
+function obtenerClientId(){
+  let id = localStorage.getItem("eyc_clientId");
+  if(!id){
+    id = "c_" + Math.random().toString(36).slice(2,10) + Date.now().toString(36);
+    localStorage.setItem("eyc_clientId", id);
+  }
+  return id;
+}
+
 const S = {
   workerUrl: WORKER_URL,
+  clientId: obtenerClientId(),
   nombre: localStorage.getItem("eyc_nombre") || "",
   rol: "orador",
   langOrigen: "es",
@@ -612,7 +624,7 @@ async function conectarReceptorStream(lang){
     const wsUrl = WORKER_STREAM_URL
       .replace("https://","wss://")
       .replace("http://","ws://")
-      + `/stream/${S.codigo}?nombre=${encodeURIComponent(S.nombre)}&rol=${S.rol}&lang=${lang}&vozGenero=${S.vozGenero}`;
+      + `/stream/${S.codigo}?nombre=${encodeURIComponent(S.nombre)}&rol=${S.rol}&lang=${lang}&vozGenero=${S.vozGenero}&clientId=${S.clientId}`;
 
     const ws = new WebSocket(wsUrl);
     S.receptorWS = ws;
@@ -702,13 +714,13 @@ async function pollSala(){
     const data = await res.json();
 
     if(data.todosLosLangs) S.idiomasActivos = new Set(data.todosLosLangs);
-    actualizarPeers(data.participantes || 1, data.resumen || null);
+    actualizarPeers(data.participantes || 1, data.resumen || null, data.personas || null);
     if(data.ultimoTs) ultimoTs = data.ultimoTs;
 
     // Solo procesar mensajes si NO hay WS activo (fallback)
     if(!S.receptorWS && !S.modoStream){
       const nuevos = (data.mensajes || []).filter(m => {
-        if(m.nombre === S.nombre) return false;
+        if(m.clientId ? m.clientId === S.clientId : m.nombre === S.nombre) return false;
         const id = m.id || `${m.ts}-${m.nombre}`;
         if(idsVistos.has(id)) return false;
         idsVistos.add(id);
@@ -728,7 +740,7 @@ async function publicarMensaje(msg){
     await fetch(`${S.workerUrl}/sala/${S.codigo}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...msg, nombre: S.nombre })
+      body: JSON.stringify({ ...msg, nombre: S.nombre, clientId: S.clientId })
     });
   } catch {}
 }
@@ -761,16 +773,58 @@ function manejarMensaje(msg){
   }
 }
 
-function actualizarPeers(n, resumen){
+function actualizarPeers(n, resumen, personas){
   S.peers = n;
+  S.personasEnSala = personas || [];
   let txt = n === 1 ? "Solo tú" : `${n} en sala`;
   if(resumen && resumen.length > 0){
     txt += " · " + resumen.map(r => r.flag + " " + r.n).join("  ");
   }
+  if(n > 1) txt += " · ver quién 🔎";
   const el1 = document.getElementById("sala-peers");
   const el2 = document.getElementById("oyente-peers");
-  if(el1) el1.textContent = txt;
-  if(el2) el2.textContent = txt;
+  [el1, el2].forEach(el=>{
+    if(!el) return;
+    el.textContent = txt;
+    el.style.cursor = "pointer";
+    el.onclick = mostrarPersonasConectadas;
+  });
+}
+
+function mostrarPersonasConectadas(){
+  let m = document.getElementById("personas-modal");
+  if(!m){
+    m = document.createElement("div");
+    m.id = "personas-modal";
+    m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:999;display:flex;align-items:center;justify-content:center;padding:20px";
+    m.innerHTML = `
+      <div style="background:var(--s1,#141a2e);border:1px solid var(--card-border,#2a3350);border-radius:16px;padding:20px;max-width:360px;width:100%;max-height:70vh;overflow:auto">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <strong>Quién está conectado</strong>
+          <button id="personas-modal-cerrar" style="background:none;border:none;color:inherit;font-size:20px;cursor:pointer">✕</button>
+        </div>
+        <div id="personas-modal-lista"></div>
+      </div>`;
+    document.body.appendChild(m);
+    m.addEventListener("click", (e)=>{ if(e.target === m) m.style.display = "none"; });
+    document.getElementById("personas-modal-cerrar").onclick = ()=> m.style.display = "none";
+  }
+  const lista = document.getElementById("personas-modal-lista");
+  const personas = S.personasEnSala || [];
+  if(personas.length === 0){
+    lista.innerHTML = `<div style="opacity:.7">Solo vos por ahora.</div>`;
+  } else {
+    lista.innerHTML = personas.map(p => {
+      const rolTxt = p.rol === "orador" ? "Orador" : p.rol === "participante" ? "Participante" : "Oyente";
+      const soyYo = p.nombre === S.nombre ? " (vos)" : "";
+      return `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--card-border,#2a3350)">
+        <span style="font-size:20px">${p.flag || "🌐"}</span>
+        <span style="flex:1">${p.nombre || "Usuario"}${soyYo}</span>
+        <span style="opacity:.6;font-size:12px">${rolTxt}</span>
+      </div>`;
+    }).join("");
+  }
+  m.style.display = "flex";
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -799,7 +853,7 @@ function salirSala(){
     fetch(`${S.workerUrl}/sala/${S.codigo}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tipo: "salir", nombre: S.nombre, rol: S.rol, ts: Date.now() })
+      body: JSON.stringify({ tipo: "salir", nombre: S.nombre, clientId: S.clientId, rol: S.rol, ts: Date.now() })
     });
   } catch {}
   detenerMic();
@@ -1208,7 +1262,7 @@ async function ejecutarProcesarAudio(blob){
 
     // ── PASO 3: Publicar + mostrar en paralelo ──
     const msg = {
-      tipo:"traduccion", nombre:S.nombre, rol:S.rol,
+      tipo:"traduccion", nombre:S.nombre, clientId:S.clientId, rol:S.rol,
       langOrigen:S.langOrigen, original:texto,
       traducciones:d2.traducciones, hora:ahora(),
       vozGenero: S.vozGenero
@@ -1512,7 +1566,7 @@ async function iniciarStream(){
     const wsUrl = WORKER_STREAM_URL
       .replace("https://","wss://")
       .replace("http://","ws://")
-      + `/stream/${S.codigo}?nombre=${encodeURIComponent(S.nombre)}&rol=${S.rol}&lang=${S.langOrigen}&vozGenero=${S.vozGenero}`;
+      + `/stream/${S.codigo}?nombre=${encodeURIComponent(S.nombre)}&rol=${S.rol}&lang=${S.langOrigen}&vozGenero=${S.vozGenero}&clientId=${S.clientId}`;
 
     const ws = new WebSocket(wsUrl);
     S.streamWS = ws;
@@ -1614,7 +1668,7 @@ function detenerStream(){
 
 function manejarMensajeStream(msg){
   if(msg.tipo === "sala"){
-    actualizarPeers(msg.participantes, msg.resumen);
+    actualizarPeers(msg.participantes, msg.resumen, msg.personas);
     return;
   }
 
@@ -1623,7 +1677,7 @@ function manejarMensajeStream(msg){
   }
 
   // Ignorar mis propios mensajes
-  const esMio = msg.nombre === S.nombre;
+  const esMio = msg.clientId ? msg.clientId === S.clientId : msg.nombre === S.nombre;
 
   if(msg.tipo === "transcripcion_parcial"){
     if(esMio && (S.rol === "orador" || S.rol === "participante")){

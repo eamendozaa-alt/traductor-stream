@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════
-// TRADUCTOR EyC — Cloudflare Worker v3.5.0
+// TRADUCTOR EyC — Cloudflare Worker v3.6.0
 // Secrets requeridos: DEEPGRAM_API_KEY, ANTHROPIC_API_KEY
 // KV Binding requerido: SALAS
 // ═══════════════════════════════════════════════════════════════
@@ -34,7 +34,7 @@ export default {
       return handleTTS(request, env, cors);
 
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "kv-3.5.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "kv-3.6.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
 
@@ -134,11 +134,16 @@ async function handleLeer(request, env, url, cors) {
 
     const ultimoMsgTs = msgs.length > 0 ? msgs[msgs.length - 1].ts : 0;
 
+    const listaPersonas = [...personas].map(([nombre, p]) => ({
+      nombre, rol: p.rol, lang: p.lang, flag: LANG_FLAGS[p.lang] || "🌐"
+    }));
+
     return new Response(JSON.stringify({
       mensajes: nuevos,
       participantes: personas.size || 1,
       todosLosLangs,
       resumen,
+      personas: listaPersonas,
       ultimoTs: ultimoMsgTs,
       ts: ahora
     }), {
@@ -346,7 +351,11 @@ async function traducirConClaude(texto, origen, destino, env, contextoPrevio) {
   });
 
   clearTimeout(claudeTimeout);
-  if (!res.ok) throw new Error("Claude " + res.status);
+  if (!res.ok) {
+    const errBody = await res.text();
+    console.log("Claude error " + res.status + ": " + errBody.slice(0, 300));
+    throw new Error("Claude " + res.status);
+  }
   const data = await res.json();
   const resultado = data.content?.[0]?.text?.trim() || "";
 

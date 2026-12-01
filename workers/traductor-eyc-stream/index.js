@@ -1,4 +1,4 @@
-// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.6.0).
+// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.7.0).
 // Es la versión empaquetada (bundle); incluye el Durable Object SalaStream.
 // Bindings requeridos: SALA_STREAM (Durable Object), secrets DEEPGRAM_API_KEY y ANTHROPIC_API_KEY.
 var __defProp = Object.defineProperty;
@@ -77,10 +77,11 @@ var SalaStream = class {
     const rol = url.searchParams.get("rol") || "oyente";
     const lang = url.searchParams.get("lang") || "es";
     const vozGenero = url.searchParams.get("vozGenero") || "femenina";
+    const clientId = url.searchParams.get("clientId") || "";
     const [client, server] = Object.values(new WebSocketPair());
     server.accept();
     const wsId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    this.clientes.set(wsId, { ws: server, nombre, rol, lang, vozGenero });
+    this.clientes.set(wsId, { ws: server, nombre, rol, lang, vozGenero, clientId });
     this.broadcastInfo();
     server.addEventListener("message", async (evt) => {
       if (evt.data instanceof ArrayBuffer) {
@@ -117,7 +118,7 @@ var SalaStream = class {
       if (data.rol) cliente.rol = data.rol;
       this.clientes.set(wsId, cliente);
       console.log(`[INICIAR_STREAM] nombre=${cliente.nombre} lang=${lang} vozGenero=${cliente.vozGenero}`);
-      await this.iniciarSesion(wsId, lang, cliente.nombre);
+      await this.iniciarSesion(wsId, lang, cliente.nombre, cliente.clientId);
     } else if (data.tipo === "detener_stream") {
       this.cerrarSesion(wsId);
     } else if (data.tipo === "fin_habla") {
@@ -143,7 +144,7 @@ var SalaStream = class {
       console.log(`[AUDIO] wsId=${wsId} sin sesion o Deepgram cerrado. sesion=${!!sesion} dgState=${sesion?.deepgramWS?.readyState}`);
     }
   }
-  async iniciarSesion(wsId, lang, nombre) {
+  async iniciarSesion(wsId, lang, nombre, clientId) {
     this.cerrarSesion(wsId);
     const dg = await this.crearDeepgramWS(wsId, lang, nombre);
     const keepaliveInterval = setInterval(() => {
@@ -160,6 +161,7 @@ var SalaStream = class {
       deepgramWS: dg,
       lang,
       nombre,
+      clientId: clientId || this.clientes.get(wsId)?.clientId || "",
       vozGenero: this.clientes.get(wsId)?.vozGenero || "femenina",
       acumulador: "",
       contextoPrevio: "",
@@ -234,7 +236,8 @@ var SalaStream = class {
     if (!texto) return;
     const esFinal = result.is_final === true;
     if (!esFinal) {
-      this.broadcast({ tipo: "transcripcion_parcial", texto, nombre, lang });
+      const clientId = this.clientes.get(wsId)?.clientId || "";
+      this.broadcast({ tipo: "transcripcion_parcial", texto, nombre, clientId, lang });
       return;
     }
     const sesion = this.sesiones.get(wsId);
@@ -272,6 +275,7 @@ var SalaStream = class {
     const cliente = this.clientes.get(wsId);
     const langOrigen = sesion?.lang || "es";
     const nombreHablante = sesion?.nombre || "Usuario";
+    const clientIdHablante = sesion?.clientId || cliente?.clientId || "";
     const vozGenero = sesion?.vozGenero || cliente?.vozGenero || "femenina";
     const contextoPrevio = sesion?.contextoPrevio || "";
     const msgId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -293,6 +297,7 @@ var SalaStream = class {
               tipo: "traduccion_parcial",
               id: msgId,
               nombre: nombreHablante,
+              clientId: clientIdHablante,
               langOrigen,
               original: texto,
               idioma,
@@ -306,6 +311,7 @@ var SalaStream = class {
         tipo: "traduccion",
         id: msgId,
         nombre: nombreHablante,
+        clientId: clientIdHablante,
         langOrigen,
         original: texto,
         traducciones: Object.fromEntries(traducciones),
@@ -333,15 +339,17 @@ var SalaStream = class {
   broadcastInfo() {
     const participantes = this.clientes.size;
     const porLang = {};
+    const personas = [];
     for (const [, c] of this.clientes) {
       if (c.lang) porLang[c.lang] = (porLang[c.lang] || 0) + 1;
+      personas.push({ nombre: c.nombre, rol: c.rol, lang: c.lang, flag: LANG_FLAGS[c.lang] || "\u{1F310}" });
     }
     const resumen = Object.entries(porLang).map(([lang, n]) => ({
       lang,
       n,
       flag: LANG_FLAGS[lang] || "\u{1F310}"
     }));
-    this.broadcast({ tipo: "sala", participantes, resumen });
+    this.broadcast({ tipo: "sala", participantes, resumen, personas });
   }
 };
 var index_default = {
@@ -363,7 +371,7 @@ var index_default = {
     if (url.pathname === "/traducir" && request.method === "POST")
       return handleTraducir(request, env, cors);
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "stream-1.6.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "stream-1.7.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
     return new Response("Traductor EyC Streaming activo", { headers: cors });
