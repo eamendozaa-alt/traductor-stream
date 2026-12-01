@@ -436,7 +436,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-01.1";
+const APP_VERSION = "2026-12-01.2";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -889,7 +889,7 @@ const LINK_ENTRADA = (()=>{
   try {
     const q = new URLSearchParams(location.search);
     const sala = (q.get("sala")||"").trim().toUpperCase();
-    if(!/^[A-Z]{4}$/.test(sala)) return null;
+    if(!/^[A-Z0-9]{4}$/.test(sala)) return null;
     const rol = ["orador","participante","oyente"].includes(q.get("rol")) ? q.get("rol") : "oyente";
     return {sala, rol};
   } catch { return null; }
