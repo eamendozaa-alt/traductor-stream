@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════
-// TRADUCTOR EyC — Cloudflare Worker v3.6.0
+// TRADUCTOR EyC — Cloudflare Worker v3.7.0
 // Secrets requeridos: DEEPGRAM_API_KEY, ANTHROPIC_API_KEY
 // KV Binding requerido: SALAS
 // ═══════════════════════════════════════════════════════════════
@@ -34,7 +34,7 @@ export default {
       return handleTTS(request, env, cors);
 
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "kv-3.6.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "kv-3.7.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
 
@@ -217,11 +217,16 @@ async function handleTranscribir(request, env, cors) {
       "Bildad","Elifaz","Job","Satanás","Salomón","Eclesiastés","Proverbios",
       "misericordia","santidad","pacto","tribulación","redención","salvación",
       "gracia","arrepentimiento","resurrección","evangelio","legalismo"
-    ].join(",");
+    ];
+    // Palabras que Deepgram suele confundir entre sí por sonar parecido
+    const VOCAB_EXTRA = [
+      "grabación","graduación","licenciado","congregación","predicación"
+    ];
+    const vocabBase = [...VOCAB_BIBLICO, ...VOCAB_EXTRA].join(",");
 
     const keywordsFinal = contexto
-      ? `${VOCAB_BIBLICO},${extraerKeywords(contexto)}`
-      : VOCAB_BIBLICO;
+      ? `${vocabBase},${extraerKeywords(contexto)}`
+      : vocabBase;
 
     const params = new URLSearchParams({
       model: "nova-2",

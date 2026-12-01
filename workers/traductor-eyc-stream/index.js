@@ -1,4 +1,4 @@
-// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.7.0).
+// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.8.0).
 // Es la versión empaquetada (bundle); incluye el Durable Object SalaStream.
 // Bindings requeridos: SALA_STREAM (Durable Object), secrets DEEPGRAM_API_KEY y ANTHROPIC_API_KEY.
 var __defProp = Object.defineProperty;
@@ -56,7 +56,12 @@ var VOCAB_BIBLICO = [
   "arrepentimiento",
   "resurrecci\xF3n",
   "evangelio",
-  "legalismo"
+  "legalismo",
+  "grabaci\xF3n",
+  "graduaci\xF3n",
+  "licenciado",
+  "congregaci\xF3n",
+  "predicaci\xF3n"
 ].join(",");
 var SalaStream = class {
   static {
@@ -211,19 +216,22 @@ var SalaStream = class {
       } catch (e) {
       }
     });
-    dg.addEventListener("close", () => {
+    dg.addEventListener("close", (evt) => {
+      console.log(`[DEEPGRAM] cerrado wsId=${wsId} code=${evt?.code} reason=${evt?.reason} — reconectando`);
       setTimeout(async () => {
         const sesion = this.sesiones.get(wsId);
         if (sesion && sesion.deepgramWS === dg) {
           try {
             const nuevoDg = await this.crearDeepgramWS(wsId, lang, nombre);
             sesion.deepgramWS = nuevoDg;
-          } catch {
+          } catch (e) {
+            console.log(`[DEEPGRAM] fallo al reconectar wsId=${wsId}: ${e.message}`);
           }
         }
-      }, 1e3);
+      }, 200);
     });
-    dg.addEventListener("error", () => {
+    dg.addEventListener("error", (evt) => {
+      console.log(`[DEEPGRAM] error wsId=${wsId}: ${evt?.message || "sin detalle"}`);
     });
     return dg;
   }
@@ -371,7 +379,7 @@ var index_default = {
     if (url.pathname === "/traducir" && request.method === "POST")
       return handleTraducir(request, env, cors);
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "stream-1.7.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "stream-1.8.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
     return new Response("Traductor EyC Streaming activo", { headers: cors });
