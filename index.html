@@ -436,7 +436,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-01.2";
+const APP_VERSION = "2026-12-01.3";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -688,6 +688,11 @@ function iniciarPolling(){
       try { wsActivo.send(JSON.stringify({ tipo: "heartbeat", lang: miLang, vozGenero: S.vozGenero })); } catch {}
     }
   }, 10000);
+}
+
+function detenerPolling(){
+  if(pollTimer){ clearInterval(pollTimer); pollTimer = null; }
+  if(heartbeatTimer){ clearInterval(heartbeatTimer); heartbeatTimer = null; }
 }
 
 async function pollSala(){
