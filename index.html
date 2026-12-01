@@ -436,7 +436,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-01.3";
+const APP_VERSION = "2026-12-01.4";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -814,7 +814,7 @@ function actualizarWsStatus(){
   const el = document.getElementById("ws-status");
   const txt = document.getElementById("ws-status-text");
   if(!el || !txt) return;
-  const conectado = S.receptorWS?.readyState === WebSocket.OPEN;
+  const conectado = S.receptorWS?.readyState === WebSocket.OPEN || S.streamWS?.readyState === WebSocket.OPEN;
   if(conectado){
     el.style.background = "rgba(16,185,129,0.15)";
     el.style.color = "#34d399";
@@ -1523,6 +1523,7 @@ async function iniciarStream(){
         ? `🔴 En vivo → ${dL?.f||""} ${dL?.n||""}`
         : "🔴 En vivo — traduciendo en tiempo real";
       setMicUI(true);
+      actualizarWsStatus();
       toast("⚡ Streaming activado");
     };
 
@@ -1534,10 +1535,12 @@ async function iniciarStream(){
     };
 
     ws.onclose = () => {
+      actualizarWsStatus();
       if(S.modoStream) detenerStream();
     };
 
     ws.onerror = () => {
+      actualizarWsStatus();
       toast("⚠️ Error de conexión streaming");
       detenerStream();
     };
@@ -1562,6 +1565,7 @@ function detenerStream(){
     S.audioWorklet = null;
   }
   if(S.streamActivo){ S.streamActivo.getTracks().forEach(t=>t.stop()); S.streamActivo = null; }
+  actualizarWsStatus();
   setMicUI(false);
   const btnStream2 = document.getElementById("btn-stream");
   btnStream2.className = "modo-btn off";
