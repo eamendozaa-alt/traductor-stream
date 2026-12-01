@@ -436,7 +436,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-01.5";
+const APP_VERSION = "2026-12-01.6";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -904,7 +904,8 @@ function aplicarLinkEntrada(){
   if(!LINK_ENTRADA) return;
   document.getElementById("sala-codigo").value = LINK_ENTRADA.sala;
   selRol(LINK_ENTRADA.rol);
-  toast(`🏠 Sala ${LINK_ENTRADA.sala} lista — elige tu idioma y entra`);
+  toast(`🏠 Entrando a la sala ${LINK_ENTRADA.sala}...`);
+  iniciarSesion();
 }
 
 // ── Modo normal (toca para hablar) ──
