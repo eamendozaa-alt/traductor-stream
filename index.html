@@ -258,10 +258,11 @@ select option{background:#0f1729}
     <select id="lang-origen" class="lsel"></select>
   </div>
 
-  <!-- Idioma destino (participante) -->
-  <div id="bloque-destino" class="card" style="display:none">
+  <!-- Idioma destino (participante y valor por defecto del orador) -->
+  <div id="bloque-destino" class="card" style="display:block">
     <div class="clabel">🎯 Traducir hacia</div>
     <select id="lang-destino" class="lsel"></select>
+    <p id="destino-hint" style="font-size:11px;color:var(--muted);margin-top:6px">Se usa mientras no haya oyentes conectados. En cuanto alguien entre, cada quien escucha en el idioma que elija.</p>
   </div>
 
   <!-- Idioma propio del oyente -->
@@ -639,8 +640,14 @@ function selRol(r){
     document.getElementById("rol-"+x).classList.toggle("sel", x===r);
   });
   document.getElementById("bloque-origen").style.display = r!=="oyente"?"block":"none";
-  document.getElementById("bloque-destino").style.display = r==="participante"?"block":"none";
+  document.getElementById("bloque-destino").style.display = (r==="participante"||r==="orador")?"block":"none";
   document.getElementById("bloque-oyente-lang").style.display = r==="oyente"?"block":"none";
+  const hint = document.getElementById("destino-hint");
+  if(hint){
+    hint.textContent = r==="orador"
+      ? "Se usa mientras no haya oyentes conectados. En cuanto alguien entre, cada quien escucha en el idioma que elija."
+      : "Tu traducción y la voz que escuchas llegan en este idioma.";
+  }
   actualizarBotonEntrar();
 }
 
