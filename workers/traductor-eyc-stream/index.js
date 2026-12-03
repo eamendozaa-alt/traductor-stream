@@ -1,8 +1,13 @@
-// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.10.0).
+// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.11.0).
 // Es la versión empaquetada (bundle); incluye el Durable Object SalaStream.
 // Bindings requeridos: SALA_STREAM (Durable Object), secrets DEEPGRAM_API_KEY y ANTHROPIC_API_KEY.
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+var CORS_SALA = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization"
+};
 
 // index.js
 var LANGS_BCP = {
@@ -71,14 +76,23 @@ var SalaStream = class {
     this.env = env;
     this.clientes = /* @__PURE__ */ new Map();
     this.sesiones = /* @__PURE__ */ new Map();
+    this.cerrada = false;
+    state.blockConcurrencyWhile(async () => {
+      this.cerrada = (await state.storage.get("cerrada")) === true;
+    });
   }
   async fetch(request) {
     if (request.headers.get("Upgrade") !== "websocket") {
-      return new Response("Se requiere WebSocket", { status: 426 });
+      return this.fetchControl(request);
     }
     const url = new URL(request.url);
-    const nombre = url.searchParams.get("nombre") || "Usuario";
     const rol = url.searchParams.get("rol") || "oyente";
+    // Una sala cerrada bloquea a oyentes/participantes, pero el orador puede
+    // volver a entrar (p.ej. para usar "Eliminar sala" o por un corte de red).
+    if (this.cerrada && rol !== "orador") {
+      return new Response("Esta sala fue cerrada por el orador", { status: 403 });
+    }
+    const nombre = url.searchParams.get("nombre") || "Usuario";
     const lang = url.searchParams.get("lang") || "es";
     const vozGenero = url.searchParams.get("vozGenero") || "femenina";
     const clientId = url.searchParams.get("clientId") || "";
@@ -138,6 +152,49 @@ var SalaStream = class {
       if (data.vozGenero) cliente.vozGenero = data.vozGenero;
       this.clientes.set(wsId, cliente);
       this.broadcastInfo();
+    }
+  }
+  async fetchControl(request) {
+    if (request.method === "GET") {
+      return new Response(JSON.stringify({ cerrada: this.cerrada, participantes: this.clientes.size }), {
+        headers: { ...CORS_SALA, "Content-Type": "application/json" }
+      });
+    }
+    if (request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      if (body.rol !== "orador") {
+        return new Response(JSON.stringify({ ok: false, error: "Solo el orador puede cerrar la sala" }), {
+          status: 403,
+          headers: { ...CORS_SALA, "Content-Type": "application/json" }
+        });
+      }
+      if (body.accion === "cerrar" || body.accion === "eliminar") {
+        await this.cerrarSala(body.mensaje, body.accion === "eliminar");
+        return new Response(JSON.stringify({ ok: true }), {
+          headers: { ...CORS_SALA, "Content-Type": "application/json" }
+        });
+      }
+    }
+    return new Response("Se requiere WebSocket", { status: 426, headers: CORS_SALA });
+  }
+  // Cierra la sala para todos: corta todas las conexiones en vivo y, si reabrir=true
+  // (botón "Eliminar sala"), además libera el código para que pueda usarse de nuevo
+  // como una sala nueva. No borra el historial guardado en KV: ese expira solo (TTL de 4h).
+  async cerrarSala(mensaje, reabrir) {
+    this.broadcast({ tipo: "sala_cerrada", mensaje: mensaje || "El orador cerró la sala." });
+    for (const [wsId] of [...this.clientes]) {
+      const cliente = this.clientes.get(wsId);
+      try { cliente?.ws.close(1000, "Sala cerrada"); } catch {}
+      this.cerrarSesion(wsId);
+    }
+    this.clientes.clear();
+    this.sesiones.clear();
+    if (reabrir) {
+      this.cerrada = false;
+      await this.state.storage.deleteAll();
+    } else {
+      this.cerrada = true;
+      await this.state.storage.put("cerrada", true);
     }
   }
   async handleAudioData(audioData, wsId) {
@@ -380,7 +437,7 @@ var index_default = {
     if (url.pathname === "/traducir" && request.method === "POST")
       return handleTraducir(request, env, cors);
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "stream-1.10.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "stream-1.11.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
     return new Response("Traductor EyC Streaming activo", { headers: cors });

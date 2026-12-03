@@ -311,6 +311,8 @@ select option{background:#0f1729}
         <button class="sala-action-btn" id="btn-escuchar-otros" onclick="toggleEscucharOtros()" title="Escuchar otros">🔊</button>
         <button class="sala-action-btn" id="btn-escucharme" onclick="toggleEscucharme()" title="Escucharme">🎧</button>
         <button class="sala-action-btn" onclick="compartirSala()" title="Compartir">🔗</button>
+        <button class="sala-action-btn" id="btn-cerrar-sala" onclick="cerrarSalaAccion('cerrar')" title="Cerrar sala" style="display:none">🔒</button>
+        <button class="sala-action-btn" id="btn-eliminar-sala" onclick="cerrarSalaAccion('eliminar')" title="Eliminar sala" style="display:none">🗑️</button>
         <button class="sala-action-btn" onclick="salirSala()" title="Salir">✕</button>
       </div>
     </div>
@@ -586,13 +588,20 @@ function codigoAleatorio(){
   document.getElementById("sala-codigo").value = code;
 }
 
-function iniciarSesion(){
+async function iniciarSesion(){
   if(!S.workerUrl){toast("⚠️ Configura la URL del Worker primero");ir("setup");return;}
   S.codigo = document.getElementById("sala-codigo").value.trim().toUpperCase();
   if(S.codigo.length !== 4){toast("⚠️ El código debe tener 4 letras");return;}
   S.langOrigen = document.getElementById("lang-origen")?.value || "es";
   S.langDestino = document.getElementById("lang-destino")?.value || "en";
   S.langOyente = document.getElementById("lang-oyente")?.value || "en";
+  if(S.rol !== "orador"){
+    try {
+      const r = await fetch(`${WORKER_STREAM_URL}/stream/${S.codigo}`, { signal: AbortSignal.timeout(3000) });
+      const info = await r.json();
+      if(info?.cerrada){ toast("🔒 Esta sala fue cerrada por el orador"); return; }
+    } catch {}
+  }
   conectarWS();
 }
 
@@ -842,8 +851,38 @@ function abrirSala(){
   if(btnOtros){ btnOtros.textContent = "🔊"; btnOtros.style.opacity = "1"; btnOtros.style.background = ""; }
   if(btnYo){ btnYo.textContent = "🎧"; btnYo.style.opacity = "1"; btnYo.style.background = ""; }
   document.getElementById("sala-code-display").textContent = S.codigo;
+  const esOrador = S.rol === "orador";
+  const btnCerrar = document.getElementById("btn-cerrar-sala");
+  const btnEliminar = document.getElementById("btn-eliminar-sala");
+  if(btnCerrar) btnCerrar.style.display = esOrador ? "" : "none";
+  if(btnEliminar) btnEliminar.style.display = esOrador ? "" : "none";
   limpiarFeed("chat-feed");
   ir("sala");
+}
+
+// Solo el orador puede cerrar/eliminar la sala. "Cerrar" desconecta a todos
+// ahora mismo y bloquea el código hasta que se elimine. "Eliminar" hace lo
+// mismo pero además libera el código para reusarlo. El historial guardado
+// no se borra de inmediato: expira solo a las 4 horas.
+async function cerrarSalaAccion(accion){
+  if(S.rol !== "orador") return;
+  const esEliminar = accion === "eliminar";
+  const confirmado = confirm(esEliminar
+    ? "¿Eliminar esta sala? Se desconectará a todos los que estén conectados y el código quedará libre para usarse de nuevo."
+    : "¿Cerrar esta sala? Se desconectará a todos los que estén conectados ahora mismo.");
+  if(!confirmado) return;
+  try {
+    await fetch(`${WORKER_STREAM_URL}/stream/${S.codigo}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        accion, rol: S.rol,
+        mensaje: esEliminar ? "El orador eliminó la sala." : "El orador cerró la sala."
+      })
+    });
+  } catch {}
+  toast(esEliminar ? "🗑️ Sala eliminada" : "🔒 Sala cerrada");
+  salirSala();
 }
 
 function salirSala(){
@@ -1667,6 +1706,14 @@ function detenerStream(){
 }
 
 function manejarMensajeStream(msg){
+  if(msg.tipo === "sala_cerrada"){
+    if(S.rol !== "orador"){
+      toast("🔒 " + (msg.mensaje || "La sala fue cerrada por el orador."));
+      salirSala();
+    }
+    return;
+  }
+
   if(msg.tipo === "sala"){
     actualizarPeers(msg.participantes, msg.resumen, msg.personas);
     return;
