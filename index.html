@@ -270,11 +270,17 @@ select option{background:#0f1729}
     <select id="lang-oyente" class="lsel"></select>
   </div>
 
+  <!-- Historial de salas -->
+  <div class="card" id="historial-salas-card" style="display:none">
+    <div class="clabel">📋 Salas recientes</div>
+    <div id="historial-salas-list" style="display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+
   <!-- Sala -->
   <div class="card">
     <div class="clabel">🏠 Código de sala</div>
     <div style="display:flex;gap:8px;margin-bottom:8px">
-      <input id="sala-codigo" class="inp" type="text" maxlength="4" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:6px;font-weight:700;font-size:20px;text-align:center" oninput="this.value=this.value.toUpperCase();S.codigoEsNuevo=false;actualizarBotonEntrar()"/>
+      <input id="sala-codigo" class="inp" type="text" maxlength="4" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:6px;font-weight:700;font-size:20px;text-align:center" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z]/g,'');S.codigoEsNuevo=false;actualizarBotonEntrar()"/>
       <button class="btn btn-s" style="width:auto;padding:0 16px;white-space:nowrap;border-radius:12px" onclick="codigoAleatorio()">Nuevo</button>
       <button class="btn btn-s" style="width:auto;padding:0 16px;white-space:nowrap;border-radius:12px" onclick="compartirSala()" title="Compartir link">🔗</button>
     </div>
@@ -506,6 +512,60 @@ function ir(id){
     selVoz(S.vozGenero);
     selVel(S.vozVelocidad);
   }
+  if(id === "home"){
+    renderHistorialSalas();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// HISTORIAL DE SALAS — permite crear/unirse a varias salas distintas
+// sin perder de vista los códigos usados antes (guardado en este dispositivo).
+// ═══════════════════════════════════════════════════════════
+const HISTORIAL_SALAS_KEY = "eyc_historial_salas";
+const ROL_ETIQUETA_HIST = { orador: "🎤 Orador", participante: "💬 Participante", oyente: "👂 Oyente" };
+
+function obtenerHistorialSalas(){
+  try {
+    const hist = JSON.parse(localStorage.getItem(HISTORIAL_SALAS_KEY));
+    return Array.isArray(hist) ? hist.filter(h => /^[A-Z]{4}$/.test(h?.codigo)) : [];
+  } catch { return []; }
+}
+
+function guardarEnHistorial(codigo, rol){
+  if(!/^[A-Z]{4}$/.test(codigo)) return;
+  let hist = obtenerHistorialSalas().filter(h => h.codigo !== codigo);
+  hist.unshift({ codigo, rol, ts: Date.now() });
+  localStorage.setItem(HISTORIAL_SALAS_KEY, JSON.stringify(hist.slice(0, 8)));
+}
+
+function formatearHace(ts){
+  const mins = Math.round((Date.now() - ts) / 60000);
+  if(mins < 1) return "ahora";
+  if(mins < 60) return `hace ${mins} min`;
+  const horas = Math.round(mins / 60);
+  if(horas < 24) return `hace ${horas} h`;
+  return `hace ${Math.round(horas / 24)} d`;
+}
+
+function renderHistorialSalas(){
+  const card = document.getElementById("historial-salas-card");
+  const lista = document.getElementById("historial-salas-list");
+  if(!card || !lista) return;
+  const hist = obtenerHistorialSalas();
+  if(hist.length === 0){ card.style.display = "none"; return; }
+  card.style.display = "block";
+  lista.innerHTML = hist.map(h => `
+    <button type="button" onclick="usarSalaDeHistorial('${h.codigo}')" style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:var(--s2);color:inherit;cursor:pointer;font-family:inherit;text-align:left">
+      <span style="font-weight:700;letter-spacing:2px">${h.codigo}</span>
+      <span style="font-size:11px;color:var(--muted)">${ROL_ETIQUETA_HIST[h.rol] || ""} · ${formatearHace(h.ts)}</span>
+    </button>
+  `).join("");
+}
+
+function usarSalaDeHistorial(codigo){
+  document.getElementById("sala-codigo").value = codigo;
+  S.codigoEsNuevo = false;
+  actualizarBotonEntrar();
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -625,6 +685,7 @@ let pollTimer = null;
 let ultimoTs = -1;   // timestamp del último mensaje procesado
 
 function conectarWS(){
+  guardarEnHistorial(S.codigo, S.rol);
   const miLang = S.rol === "oyente" ? S.langOyente : S.langOrigen;
   // Participante recibe en su idioma destino; orador y oyente en su idioma propio
   const recepLang = S.rol === "participante" ? S.langDestino : miLang;
