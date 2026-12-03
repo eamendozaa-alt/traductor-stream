@@ -207,6 +207,12 @@ select option{background:#0f1729}
     </div>
   </div>
 
+  <div class="card">
+    <div class="clabel">🔄 Actualizaciones</div>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:10px">En iPhone la app a veces no avisa sola que hay una versión nueva. Toca este botón si algo no funciona como debería.</p>
+    <button class="btn btn-s" onclick="buscarActualizacionManual()">Buscar actualización</button>
+  </div>
+
   <button class="btn btn-p" onclick="guardarConfig()">Continuar →</button>
   <div class="gap"></div>
   <p style="text-align:center;color:rgba(255,255,255,.15);font-size:11px">Se guarda en tu celular</p>
@@ -1972,6 +1978,15 @@ async function buscarActualizacion(){
     const m = (await r.text()).match(/const APP_VERSION = "([^"]+)"/);
     if(m && m[1] !== APP_VERSION){ versionNueva = m[1]; mostrarAvisoActualizacion(); }
   } catch {}
+}
+
+// Botón manual — en iPhone el chequeo automático (timers/visibilitychange) a veces
+// no se dispara a tiempo, sobre todo si la app se abrió desde "Agregar a inicio".
+async function buscarActualizacionManual(){
+  toast("🔍 Buscando actualización...");
+  if(versionNueva){ mostrarAvisoActualizacion(); return; }
+  await buscarActualizacion();
+  if(!versionNueva) toast("✅ Ya tienes la última versión");
 }
 
 function mostrarAvisoActualizacion(){
