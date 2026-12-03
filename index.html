@@ -274,14 +274,14 @@ select option{background:#0f1729}
   <div class="card">
     <div class="clabel">🏠 Código de sala</div>
     <div style="display:flex;gap:8px;margin-bottom:8px">
-      <input id="sala-codigo" class="inp" type="text" maxlength="4" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:6px;font-weight:700;font-size:20px;text-align:center" oninput="this.value=this.value.toUpperCase()"/>
+      <input id="sala-codigo" class="inp" type="text" maxlength="4" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:6px;font-weight:700;font-size:20px;text-align:center" oninput="this.value=this.value.toUpperCase();S.codigoEsNuevo=false;actualizarBotonEntrar()"/>
       <button class="btn btn-s" style="width:auto;padding:0 16px;white-space:nowrap;border-radius:12px" onclick="codigoAleatorio()">Nuevo</button>
       <button class="btn btn-s" style="width:auto;padding:0 16px;white-space:nowrap;border-radius:12px" onclick="compartirSala()" title="Compartir link">🔗</button>
     </div>
     <p style="font-size:11px;color:var(--muted)">Comparte el link con los demás: entrarán directo a esta sala.</p>
   </div>
 
-  <button class="btn btn-p" onclick="iniciarSesion()" style="margin-top:4px">Entrar a la sala →</button>
+  <button class="btn btn-p" id="btn-entrar-sala" onclick="iniciarSesion()" style="margin-top:4px">Entrar a la sala →</button>
   </div>
 </div>
 
@@ -491,6 +491,7 @@ const S = {
   isRec: false,
   mediaRec: null,
   chunks: [],
+  codigoEsNuevo: false,        // true si el código viene de "Nuevo" (crear) y no de unirse a uno existente
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -580,12 +581,24 @@ function selRol(r){
   document.getElementById("bloque-origen").style.display = r!=="oyente"?"block":"none";
   document.getElementById("bloque-destino").style.display = r==="participante"?"block":"none";
   document.getElementById("bloque-oyente-lang").style.display = r==="oyente"?"block":"none";
+  actualizarBotonEntrar();
 }
 
 function codigoAleatorio(){
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ";
   const code = Array.from({length:4}, ()=>chars[Math.floor(Math.random()*chars.length)]).join("");
   document.getElementById("sala-codigo").value = code;
+  S.codigoEsNuevo = true;
+  actualizarBotonEntrar();
+}
+
+// Solo el Orador/Pastor "crea" una sala de verdad (las demás siempre se unen
+// a una ya existente). Si además el código es uno recién generado con "Nuevo"
+// (no uno tecleado o traído por un link), el botón lo deja claro.
+function actualizarBotonEntrar(){
+  const btn = document.getElementById("btn-entrar-sala");
+  if(!btn) return;
+  btn.textContent = (S.rol === "orador" && S.codigoEsNuevo) ? "Crear sala nueva →" : "Entrar a la sala →";
 }
 
 async function iniciarSesion(){
@@ -1004,6 +1017,7 @@ const LINK_ENTRADA = (()=>{
 function aplicarLinkEntrada(){
   if(!LINK_ENTRADA) return;
   document.getElementById("sala-codigo").value = LINK_ENTRADA.sala;
+  S.codigoEsNuevo = false;
   selRol(LINK_ENTRADA.rol);
 
   if(LINK_ENTRADA.idioma){
