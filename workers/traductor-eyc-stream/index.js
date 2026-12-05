@@ -1,4 +1,4 @@
-// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.11.0).
+// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.12.0).
 // Es la versión empaquetada (bundle); incluye el Durable Object SalaStream.
 // Bindings requeridos: SALA_STREAM (Durable Object), secrets DEEPGRAM_API_KEY y ANTHROPIC_API_KEY.
 var __defProp = Object.defineProperty;
@@ -226,7 +226,8 @@ var SalaStream = class {
       vozGenero: this.clientes.get(wsId)?.vozGenero || "femenina",
       acumulador: "",
       contextoPrevio: "",
-      keepaliveInterval
+      keepaliveInterval,
+      dgReintentos: 0
     });
   }
   cerrarSesion(wsId) {
@@ -262,6 +263,8 @@ var SalaStream = class {
     const dgUrl = `wss://api.deepgram.com/v1/listen?${params}`;
     const dg = new WebSocket(dgUrl, ["token", this.env.DEEPGRAM_API_KEY]);
     dg.addEventListener("open", () => {
+      const sesionOk = this.sesiones.get(wsId);
+      if (sesionOk) sesionOk.dgReintentos = 0;
       this.broadcast({ tipo: "stream_activo", mensaje: "\u{1F399}️ Streaming en vivo" });
     });
     dg.addEventListener("message", async (evt) => {
@@ -274,19 +277,32 @@ var SalaStream = class {
       } catch (e) {
       }
     });
+    // Si Deepgram se cierra solo (blip de red, timeout, etc.) reintenta con backoff
+    // progresivo. Antes se reintentaba cada 200ms para siempre y, si el problema era
+    // persistente, el orador se quedaba "congelado" sin ningún aviso. Ahora, tras varios
+    // intentos fallidos, se avisa explícitamente en vez de fallar en silencio.
     dg.addEventListener("close", (evt) => {
       console.log(`[DEEPGRAM] cerrado wsId=${wsId} code=${evt?.code} reason=${evt?.reason} — reconectando`);
+      const sesion = this.sesiones.get(wsId);
+      if (!sesion || sesion.deepgramWS !== dg) return;
+      const intento = sesion.dgReintentos = (sesion.dgReintentos || 0) + 1;
+      if (intento > 10) {
+        console.log(`[DEEPGRAM] demasiados reintentos wsId=${wsId}, abandonando`);
+        this.broadcast({ tipo: "error", mensaje: "Se perdió la conexión con el reconocimiento de voz. Detén el streaming y actívalo de nuevo." });
+        return;
+      }
+      const espera = Math.min(200 * 2 ** (intento - 1), 10000);
       setTimeout(async () => {
-        const sesion = this.sesiones.get(wsId);
-        if (sesion && sesion.deepgramWS === dg) {
+        const sesionAhora = this.sesiones.get(wsId);
+        if (sesionAhora && sesionAhora.deepgramWS === dg) {
           try {
             const nuevoDg = await this.crearDeepgramWS(wsId, lang, nombre);
-            sesion.deepgramWS = nuevoDg;
+            sesionAhora.deepgramWS = nuevoDg;
           } catch (e) {
             console.log(`[DEEPGRAM] fallo al reconectar wsId=${wsId}: ${e.message}`);
           }
         }
-      }, 200);
+      }, espera);
     });
     dg.addEventListener("error", (evt) => {
       console.log(`[DEEPGRAM] error wsId=${wsId}: ${evt?.message || "sin detalle"}`);
@@ -437,7 +453,7 @@ var index_default = {
     if (url.pathname === "/traducir" && request.method === "POST")
       return handleTraducir(request, env, cors);
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "stream-1.11.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "stream-1.12.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
     return new Response("Traductor EyC Streaming activo", { headers: cors });
