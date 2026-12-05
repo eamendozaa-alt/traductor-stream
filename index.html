@@ -219,6 +219,29 @@ select option{background:#0f1729}
   </div>
 </div>
 
+<!-- ══ ENTRADA RÁPIDA (link compartido) ════════════════════ -->
+<div id="screen-link" class="screen">
+  <div class="logo">
+    <span class="logo-icon">🌐</span>
+    <h1>Traductor EyC</h1>
+    <p id="link-sala-label">Sala ----</p>
+  </div>
+  <div class="screen-pad">
+
+  <div class="card">
+    <div class="clabel">¿Cómo te llamas?</div>
+    <input id="link-nombre" class="inp" type="text" placeholder="Ej: Juan, María..."/>
+  </div>
+
+  <div class="card">
+    <div class="clabel">👂 Quiero escuchar en</div>
+    <select id="link-idioma" class="lsel"></select>
+  </div>
+
+  <button class="btn btn-p" onclick="entrarPorLink()">Entrar →</button>
+  </div>
+</div>
+
 <!-- ══ HOME ═══════════════════════════════════════════════ -->
 <div id="screen-home" class="screen">
   <div class="home-header">
@@ -451,7 +474,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-04.1";
+const APP_VERSION = "2026-12-04.2";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1066,12 +1089,8 @@ function compartirSala(){
     ? S.codigo
     : document.getElementById("sala-codigo").value.trim().toUpperCase();
   if(codigo.length !== 4){ toast("⚠️ El código debe tener 4 letras"); return; }
-  const idiomaIn = prompt(
-    "¿Para qué idioma es este link? Código de 2 letras (en, pt, fr, de, it, zh, ja, ko, ru, ar).\n\nDejalo vacío si la persona va a elegir su idioma al entrar."
-  );
-  const idioma = idiomaIn && LANGS.some(l => l.c === idiomaIn.trim().toLowerCase())
-    ? idiomaIn.trim().toLowerCase() : null;
-  const url = linkSala(codigo, "oyente", idioma);
+  // Un solo link para todos: cada quien pone su nombre y elige su idioma al entrar.
+  const url = linkSala(codigo, "oyente", null);
   const txt = `Únete al Traductor EyC 🌐\nSala: ${codigo}`;
   if(navigator.share){
     navigator.share({title:"Traductor EyC", text:txt, url}).catch(()=>{});
@@ -1115,6 +1134,44 @@ function aplicarLinkEntrada(){
     // Sin idioma en el link — que elija el suyo antes de entrar
     toast(`🏠 Sala ${LINK_ENTRADA.sala} lista — elige tu idioma y entra`);
   }
+}
+
+// Entrada rápida por link: solo nombre + idioma, sin pasar por setup/home.
+// Cada quien escucha la traducción en el idioma que elija aquí, sin importar
+// el idioma de los demás — la sala traduce en simultáneo a todos los idiomas conectados.
+function idiomaPorDefecto(){
+  const nav = (navigator.language || "en").slice(0, 2).toLowerCase();
+  return LANGS.some(l => l.c === nav) ? nav : "en";
+}
+
+function mostrarPantallaLink(){
+  document.getElementById("link-sala-label").textContent = "Sala " + LINK_ENTRADA.sala;
+  document.getElementById("link-nombre").value = S.nombre || "";
+  const sel = document.getElementById("link-idioma");
+  if(sel.options.length === 0){
+    sel.innerHTML = LANGS.map(l=>`<option value="${l.c}">${l.f} ${l.n}</option>`).join("");
+  }
+  sel.value = idiomaPorDefecto();
+  ir("link");
+}
+
+function entrarPorLink(){
+  const n = document.getElementById("link-nombre").value.trim();
+  if(!n){ toast("⚠️ Ingresa tu nombre"); return; }
+  localStorage.setItem("eyc_nombre", n);
+  S.nombre = n;
+
+  document.getElementById("sala-codigo").value = LINK_ENTRADA.sala;
+  S.codigoEsNuevo = false;
+  selRol(LINK_ENTRADA.rol);
+
+  const idioma = document.getElementById("link-idioma").value;
+  const selId = LINK_ENTRADA.rol === "participante" ? "lang-destino"
+    : LINK_ENTRADA.rol === "orador" ? "lang-origen" : "lang-oyente";
+  const selLang = document.getElementById(selId);
+  if(selLang) selLang.value = idioma;
+
+  iniciarSesion();
 }
 
 // ── Modo normal (toca para hablar) ──
@@ -2036,7 +2093,11 @@ function toast(msg){
 // ═══════════════════════════════════════════════════════════
 window.addEventListener("load", ()=>{
   window.speechSynthesis.getVoices();
-  if(S.nombre){
+  if(LINK_ENTRADA && !LINK_ENTRADA.idioma){
+    // Entró por un link compartido sin idioma fijo — pantalla rápida: nombre + idioma.
+    initHome();
+    mostrarPantallaLink();
+  } else if(S.nombre){
     initHome();
     ir("home");
     aplicarLinkEntrada();
