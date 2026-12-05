@@ -451,7 +451,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-03.1";
+const APP_VERSION = "2026-12-04.1";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -562,10 +562,13 @@ function renderHistorialSalas(){
   if(hist.length === 0){ card.style.display = "none"; return; }
   card.style.display = "block";
   lista.innerHTML = hist.map(h => `
-    <button type="button" onclick="usarSalaDeHistorial('${h.codigo}')" style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:var(--s2);color:inherit;cursor:pointer;font-family:inherit;text-align:left">
-      <span style="font-weight:700;letter-spacing:2px">${h.codigo}</span>
-      <span style="font-size:11px;color:var(--muted)">${ROL_ETIQUETA_HIST[h.rol] || ""} · ${formatearHace(h.ts)}</span>
-    </button>
+    <div style="display:flex;align-items:stretch;gap:6px">
+      <button type="button" onclick="usarSalaDeHistorial('${h.codigo}')" style="flex:1;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:var(--s2);color:inherit;cursor:pointer;font-family:inherit;text-align:left">
+        <span style="font-weight:700;letter-spacing:2px">${h.codigo}</span>
+        <span style="font-size:11px;color:var(--muted)">${ROL_ETIQUETA_HIST[h.rol] || ""} · ${formatearHace(h.ts)}</span>
+      </button>
+      <button type="button" onclick="eliminarDeHistorial('${h.codigo}')" aria-label="Eliminar" style="width:38px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:var(--s2);color:var(--muted);cursor:pointer;font-size:16px">✕</button>
+    </div>
   `).join("");
 }
 
@@ -573,6 +576,12 @@ function usarSalaDeHistorial(codigo){
   document.getElementById("sala-codigo").value = codigo;
   S.codigoEsNuevo = false;
   actualizarBotonEntrar();
+}
+
+function eliminarDeHistorial(codigo){
+  const hist = obtenerHistorialSalas().filter(h => h.codigo !== codigo);
+  localStorage.setItem(HISTORIAL_SALAS_KEY, JSON.stringify(hist));
+  renderHistorialSalas();
 }
 
 // ═══════════════════════════════════════════════════════════
