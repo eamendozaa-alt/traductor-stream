@@ -539,7 +539,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-06.4";
+const APP_VERSION = "2026-12-06.5";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1155,7 +1155,9 @@ function compartirSala(){
     : document.getElementById("sala-codigo").value.trim().toUpperCase();
   if(codigo.length !== 4){ toast("⚠️ El código debe tener 4 letras"); return; }
   // Un solo link para todos: cada quien pone su nombre y elige su idioma al entrar.
-  const url = linkSala(codigo, "oyente", null);
+  // Rol "participante": no solo escuchan, también pueden hablar y ser traducidos
+  // al idioma de los demás (conversación multi idioma real, no solo oyentes).
+  const url = linkSala(codigo, "participante", null);
   const txt = `Únete al Traductor EyC 🌐\nSala: ${codigo}`;
   if(navigator.share){
     navigator.share({title:"Traductor EyC", text:txt, url}).catch(()=>{});
@@ -1189,10 +1191,7 @@ function aplicarLinkEntrada(){
 
   if(LINK_ENTRADA.idioma){
     // El link ya trae el idioma — entra directo, sin pedir que elija
-    const selId = LINK_ENTRADA.rol === "participante" ? "lang-destino"
-      : LINK_ENTRADA.rol === "orador" ? "lang-origen" : "lang-oyente";
-    const sel = document.getElementById(selId);
-    if(sel) sel.value = LINK_ENTRADA.idioma;
+    aplicarIdiomaUnico(LINK_ENTRADA.rol, LINK_ENTRADA.idioma);
     toast(`🏠 Entrando a la sala ${LINK_ENTRADA.sala}...`);
     iniciarSesion();
   } else {
@@ -1207,6 +1206,22 @@ function aplicarLinkEntrada(){
 function idiomaPorDefecto(){
   const nav = (navigator.language || "en").slice(0, 2).toLowerCase();
   return LANGS.some(l => l.c === nav) ? nav : "en";
+}
+
+// La pantalla de link solo pide UN idioma. Para "participante" ese mismo idioma
+// es tanto el que habla (origen) como el que quiere escuchar (destino) — para
+// que no quede hablando en español por defecto mientras elige escuchar en otro.
+function aplicarIdiomaUnico(rol, idioma){
+  if(rol === "participante"){
+    const o = document.getElementById("lang-origen");
+    const d = document.getElementById("lang-destino");
+    if(o) o.value = idioma;
+    if(d) d.value = idioma;
+    return;
+  }
+  const selId = rol === "orador" ? "lang-origen" : "lang-oyente";
+  const sel = document.getElementById(selId);
+  if(sel) sel.value = idioma;
 }
 
 function mostrarPantallaLink(){
@@ -1231,10 +1246,7 @@ function entrarPorLink(){
   selRol(LINK_ENTRADA.rol);
 
   const idioma = document.getElementById("link-idioma").value;
-  const selId = LINK_ENTRADA.rol === "participante" ? "lang-destino"
-    : LINK_ENTRADA.rol === "orador" ? "lang-origen" : "lang-oyente";
-  const selLang = document.getElementById(selId);
-  if(selLang) selLang.value = idioma;
+  aplicarIdiomaUnico(LINK_ENTRADA.rol, idioma);
 
   iniciarSesion();
 }
