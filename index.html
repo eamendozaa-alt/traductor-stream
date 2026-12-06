@@ -281,6 +281,12 @@ select option{background:#0f1729}
     </div>
   </div>
 
+  <!-- Conversación cara a cara con un mismo celular (sin sala ni código) -->
+  <div class="card" style="cursor:pointer" onclick="irModoConversacion()">
+    <div class="clabel">🗣️↔️ Conversación (un mismo celular)</div>
+    <p style="font-size:12px;color:var(--muted)">Dos personas frente a frente compartiendo un teléfono: cada quien habla y escucha la traducción en su idioma. No necesita sala ni código.</p>
+  </div>
+
   <!-- Idioma origen (orador/participante) -->
   <div id="bloque-origen" class="card">
     <div class="clabel">🗣 Yo hablo en</div>
@@ -449,6 +455,39 @@ select option{background:#0f1729}
   <div class="chat-feed" id="oyente-feed" style="max-height:200px"></div>
 </div>
 
+<!-- ══ CONVERSACIÓN CARA A CARA (un mismo celular) ═══════════ -->
+<div id="screen-conversa" class="screen" style="padding:0">
+  <div class="sala-topbar">
+    <div class="sala-info">
+      <div class="sala-avatar">🗣️↔️</div>
+      <div>
+        <div class="sala-code-new">Conversación</div>
+        <div class="sala-peers-new">Un mismo celular, frente a frente</div>
+      </div>
+    </div>
+    <button class="sala-action-btn" onclick="ir('home')" title="Salir">✕</button>
+  </div>
+
+  <div style="padding:10px 16px;display:flex;gap:8px;align-items:center">
+    <select id="conv-lang-a" class="lsel" style="flex:1"></select>
+    <span style="color:var(--muted)">⇄</span>
+    <select id="conv-lang-b" class="lsel" style="flex:1"></select>
+  </div>
+
+  <div style="flex:1;display:flex;flex-direction:column;min-height:0">
+    <!-- Lado B: persona sentada enfrente — texto y botón girados 180° para que le queden derechos -->
+    <div style="flex:1;transform:rotate(180deg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;border-bottom:1px solid var(--card-border)">
+      <div id="conv-texto-b" style="text-align:center;font-size:16px;max-width:90%">Toca el micrófono para hablar</div>
+      <button class="mic-btn-big mic-idle" id="conv-mic-b" onclick="toggleConvMic('b')" ontouchstart="event.preventDefault();toggleConvMic('b')">🎙️</button>
+    </div>
+    <!-- Lado A: quien sostiene el celular -->
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px">
+      <div id="conv-texto-a" style="text-align:center;font-size:16px;max-width:90%">Toca el micrófono para hablar</div>
+      <button class="mic-btn-big mic-idle" id="conv-mic-a" onclick="toggleConvMic('a')" ontouchstart="event.preventDefault();toggleConvMic('a')">🎙️</button>
+    </div>
+  </div>
+</div>
+
 </div><!-- #app -->
 <div id="toast"></div>
 
@@ -474,7 +513,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-06.1";
+const APP_VERSION = "2026-12-06.2";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1172,6 +1211,104 @@ function entrarPorLink(){
   if(selLang) selLang.value = idioma;
 
   iniciarSesion();
+}
+
+// ═══════════════════════════════════════════════════════════
+// CONVERSACIÓN CARA A CARA — dos personas, un mismo celular.
+// No usa sala ni WebSocket: transcribe y traduce bajo demanda con los
+// mismos endpoints REST del worker (/transcribir, /traducir).
+// ═══════════════════════════════════════════════════════════
+function irModoConversacion(){
+  const selA = document.getElementById("conv-lang-a");
+  const selB = document.getElementById("conv-lang-b");
+  if(selA.options.length === 0){
+    const opts = LANGS.map(l=>`<option value="${l.c}">${l.f} ${l.n}</option>`).join("");
+    selA.innerHTML = opts;
+    selB.innerHTML = opts;
+    selA.value = "es";
+    selB.value = "en";
+  }
+  ir("conversa");
+}
+
+async function toggleConvMic(lado){
+  if(S.convGrabando === lado){ detenerConvMic(); return; }
+  if(S.convGrabando) return; // ya hay un lado grabando
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio:{sampleRate:16000, channelCount:1, echoCancellation:true, noiseSuppression:true}
+    });
+    S.convStream = stream;
+    S.convChunks = [];
+    const mime = getMime();
+    S.convMediaRec = new MediaRecorder(stream, {mimeType: mime});
+    S.convMediaRec.ondataavailable = e => { if(e.data.size>0) S.convChunks.push(e.data); };
+    S.convMediaRec.onstop = async () => {
+      stream.getTracks().forEach(t=>t.stop());
+      setConvMicUI(lado, false);
+      const blob = new Blob(S.convChunks, {type: mime});
+      if(blob.size > 1000) await procesarConversacion(lado, blob);
+      else toast("Audio muy corto, intenta de nuevo");
+    };
+    S.convMediaRec.start();
+    S.convGrabando = lado;
+    setConvMicUI(lado, true);
+  } catch(e){
+    toast("⚠️ Micrófono: " + e.message);
+  }
+}
+
+function detenerConvMic(){
+  try { if(S.convMediaRec && S.convGrabando) S.convMediaRec.stop(); } catch {}
+  S.convGrabando = null;
+}
+
+function setConvMicUI(lado, rec){
+  const btn = document.getElementById("conv-mic-"+lado);
+  const txt = document.getElementById("conv-texto-"+lado);
+  if(!btn) return;
+  btn.className = "mic-btn-big " + (rec ? "mic-rec" : "mic-idle");
+  btn.textContent = rec ? "⏹" : "🎙️";
+  if(rec && txt) txt.textContent = "Escuchando...";
+}
+
+async function procesarConversacion(lado, blob){
+  const otro = lado === "a" ? "b" : "a";
+  const idiomaOrigen = document.getElementById("conv-lang-"+lado).value;
+  const idiomaDestino = document.getElementById("conv-lang-"+otro).value;
+  const txtPropio = document.getElementById("conv-texto-"+lado);
+  const txtOtro = document.getElementById("conv-texto-"+otro);
+
+  txtPropio.textContent = "⟳ Procesando...";
+  try {
+    const form = new FormData();
+    form.append("audio", blob, "audio." + getExt());
+    form.append("idioma", idiomaOrigen);
+
+    const r1 = await fetch(S.workerUrl + "/transcribir", {method:"POST", body:form});
+    if(!r1.ok){ toast("⚠️ No se pudo transcribir"); txtPropio.textContent = "Toca el micrófono para hablar"; return; }
+    const d1 = await r1.json();
+    const texto = d1.texto?.trim();
+    if(!texto){ txtPropio.textContent = "Toca el micrófono para hablar"; return; }
+    txtPropio.textContent = texto;
+
+    const r2 = await fetch(S.workerUrl + "/traducir", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ texto, idiomaOrigen, idiomasDestino:[idiomaDestino] })
+    });
+    if(!r2.ok){ toast("⚠️ No se pudo traducir"); return; }
+    const d2 = await r2.json();
+    const trad = d2.traducciones?.[idiomaDestino];
+    if(trad){
+      txtOtro.textContent = trad;
+      hablar(trad, idiomaDestino, S.vozGenero);
+    }
+  } catch(e){
+    toast("⚠️ Error de red procesando audio");
+    txtPropio.textContent = "Toca el micrófono para hablar";
+  }
 }
 
 // ── Modo normal (toca para hablar) ──
