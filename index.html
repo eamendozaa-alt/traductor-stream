@@ -474,7 +474,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-04.2";
+const APP_VERSION = "2026-12-06.1";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1801,11 +1801,14 @@ async function iniciarStream(){
       detenerPolling();
       const lb = document.getElementById('live-badge');
       if(lb) lb.style.display = 'flex';
-      const dL = S.rol === "participante" ? LANGS.find(l=>l.c===S.langDestino) : null;
-      document.getElementById("sala-mic-label").textContent = S.rol === "participante"
-        ? `🔴 En vivo → ${dL?.f||""} ${dL?.n||""}`
-        : "🔴 En vivo — traduciendo en tiempo real";
       setMicUI(true);
+      // setMicUI ya puso una etiqueta genérica — la reemplazamos con una que diga
+      // en qué idioma está hablando cada quien (clave para que una conversación
+      // bilingüe quede clara: cada persona ve en qué idioma la están escuchando).
+      const lO = LANGS.find(l=>l.c===S.langOrigen);
+      document.getElementById("sala-mic-label").textContent = S.rol === "participante"
+        ? `🔴 En vivo — hablando en ${lO?.f||""} ${lO?.n||""}`
+        : "🔴 En vivo — traduciendo en tiempo real";
       actualizarWsStatus();
       toast("⚡ Streaming activado");
     };
