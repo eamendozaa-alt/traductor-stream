@@ -1,4 +1,4 @@
-// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.12.0).
+// Copia de referencia exportada de Cloudflare (Worker "traductor-eyc-stream", stream-1.14.0).
 // Es la versión empaquetada (bundle); incluye el Durable Object SalaStream.
 // Bindings requeridos: SALA_STREAM (Durable Object), secrets DEEPGRAM_API_KEY y ANTHROPIC_API_KEY.
 var __defProp = Object.defineProperty;
@@ -368,7 +368,10 @@ var SalaStream = class {
       }
     }
     if (idiomasDestino.size === 0) {
-      idiomasDestino.add(langOrigen === "es" ? "en" : "es");
+      // Nadie más conectado con un idioma distinto (p.ej. Conversación cara a cara,
+      // un solo cliente real): usa el destino que ese cliente pidió explícitamente
+      // en vez de asumir siempre español/inglés.
+      idiomasDestino.add(cliente?.langDestino || (langOrigen === "es" ? "en" : "es"));
     }
     if (sesion) sesion.contextoPrevio = texto.slice(-200);
     try {
@@ -453,9 +456,27 @@ var index_default = {
     if (url.pathname === "/traducir" && request.method === "POST")
       return handleTraducir(request, env, cors);
     if (url.pathname === "/ping")
-      return new Response(JSON.stringify({ ok: true, version: "stream-1.12.0" }), {
+      return new Response(JSON.stringify({ ok: true, version: "stream-1.14.0" }), {
         headers: { ...cors, "Content-Type": "application/json" }
       });
+    if (url.pathname === "/diag-deepgram") {
+      // Diagnóstico puntual: confirma si la API key de Deepgram configurada en este
+      // Worker es válida, sin exponerla. Útil cuando el streaming se queda "congelado"
+      // sin ningún mensaje de error visible en la app.
+      try {
+        const r = await fetch("https://api.deepgram.com/v1/projects", {
+          headers: { Authorization: `Token ${env.DEEPGRAM_API_KEY}` }
+        });
+        const cuerpo = await r.text();
+        return new Response(JSON.stringify({ ok: r.ok, status: r.status, cuerpo: cuerpo.slice(0, 300) }), {
+          headers: { ...cors, "Content-Type": "application/json" }
+        });
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, error: e.message }), {
+          headers: { ...cors, "Content-Type": "application/json" }
+        });
+      }
+    }
     return new Response("Traductor EyC Streaming activo", { headers: cors });
   }
 };

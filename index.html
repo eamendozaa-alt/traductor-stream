@@ -465,7 +465,7 @@ select option{background:#0f1729}
         <div class="sala-peers-new">Un mismo celular, frente a frente</div>
       </div>
     </div>
-    <button class="sala-action-btn" onclick="ir('home')" title="Salir">✕</button>
+    <button class="sala-action-btn" onclick="salirConversacion()" title="Salir">✕</button>
   </div>
 
   <div style="padding:10px 16px;display:flex;gap:8px;align-items:center">
@@ -539,7 +539,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-06.3";
+const APP_VERSION = "2026-12-06.4";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1241,8 +1241,10 @@ function entrarPorLink(){
 
 // ═══════════════════════════════════════════════════════════
 // CONVERSACIÓN CARA A CARA — dos personas, un mismo celular.
-// No usa sala ni WebSocket: transcribe y traduce bajo demanda con los
-// mismos endpoints REST del worker (/transcribir, /traducir).
+// No usa una "sala" visible (sin código a compartir), pero sí reutiliza el
+// mismo streaming en tiempo real que Orador/Participante: un código interno
+// aleatorio identifica la sesión ante el Worker, y cada turno reinicia el
+// reconocimiento de voz en el idioma de quien esté hablando ese momento.
 // ═══════════════════════════════════════════════════════════
 function irModoConversacion(){
   const selA = document.getElementById("conv-lang-a");
@@ -1254,40 +1256,15 @@ function irModoConversacion(){
     selA.value = "es";
     selB.value = "en";
   }
+  document.getElementById("conv-texto-a").textContent = "Toca el micrófono para hablar";
+  document.getElementById("conv-texto-b").textContent = "Toca el micrófono para hablar";
+  S.convCodigo = generarCodigoAleatorio();
   ir("conversa");
 }
 
-async function toggleConvMic(lado){
-  if(S.convGrabando === lado){ detenerConvMic(); return; }
-  if(S.convGrabando) return; // ya hay un lado grabando
-
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio:{sampleRate:16000, channelCount:1, echoCancellation:true, noiseSuppression:true}
-    });
-    S.convStream = stream;
-    S.convChunks = [];
-    const mime = getMime();
-    S.convMediaRec = new MediaRecorder(stream, {mimeType: mime});
-    S.convMediaRec.ondataavailable = e => { if(e.data.size>0) S.convChunks.push(e.data); };
-    S.convMediaRec.onstop = async () => {
-      stream.getTracks().forEach(t=>t.stop());
-      setConvMicUI(lado, false);
-      const blob = new Blob(S.convChunks, {type: mime});
-      if(blob.size > 1000) await procesarConversacion(lado, blob);
-      else toast("Audio muy corto, intenta de nuevo");
-    };
-    S.convMediaRec.start();
-    S.convGrabando = lado;
-    setConvMicUI(lado, true);
-  } catch(e){
-    toast("⚠️ Micrófono: " + e.message);
-  }
-}
-
-function detenerConvMic(){
-  try { if(S.convMediaRec && S.convGrabando) S.convMediaRec.stop(); } catch {}
-  S.convGrabando = null;
+function generarCodigoAleatorio(){
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  return Array.from({length:4}, ()=>chars[Math.floor(Math.random()*chars.length)]).join("");
 }
 
 function setConvMicUI(lado, rec){
@@ -1300,44 +1277,130 @@ function setConvMicUI(lado, rec){
   btn.textContent = rec ? "⏹" : "🎙️";
   if(bars) bars.classList.toggle("active", rec);
   if(pulse) pulse.style.display = rec ? "block" : "none";
-  if(txt) txt.textContent = rec ? "🔴 Grabando... toca de nuevo para enviar" : "Toca el micrófono para hablar";
+  if(txt && rec) txt.textContent = "🔴 Escuchando...";
+  if(txt && !rec && txt.textContent === "🔴 Escuchando...") txt.textContent = "Toca el micrófono para hablar";
 }
 
-async function procesarConversacion(lado, blob){
+// Abre (si hace falta) la conexión persistente de streaming para esta sesión
+// de conversación. Se reutiliza en ambos lados; lo único que cambia por turno
+// es el idioma que se le pide a Deepgram (vía "iniciar_stream").
+function abrirConvWS(){
+  if(S.convWS && S.convWS.readyState === WebSocket.OPEN) return Promise.resolve(S.convWS);
+  return new Promise((resolve, reject) => {
+    const wsUrl = WORKER_STREAM_URL
+      .replace("https://","wss://")
+      .replace("http://","ws://")
+      + `/stream/${S.convCodigo}?nombre=${encodeURIComponent(S.nombre||"Conversación")}&rol=participante&lang=es&clientId=${S.clientId}`;
+    const ws = new WebSocket(wsUrl);
+    ws.onopen = () => { S.convWS = ws; resolve(ws); };
+    ws.onerror = () => reject(new Error("No se pudo conectar con el servidor"));
+    ws.onclose = () => {
+      if(S.convWS === ws) S.convWS = null;
+      if(S.convLadoActivo){ toast("⚠️ Se perdió la conexión"); detenerConvStream(); }
+    };
+    ws.onmessage = (e) => {
+      try { manejarMensajeConversacion(JSON.parse(e.data)); } catch {}
+    };
+  });
+}
+
+async function toggleConvMic(lado){
+  if(S.convLadoActivo === lado){ detenerConvStream(); return; }
+  if(S.convLadoActivo){ toast("Espera a que termine de hablar el otro lado"); return; }
+
   const otro = lado === "a" ? "b" : "a";
   const idiomaOrigen = document.getElementById("conv-lang-"+lado).value;
   const idiomaDestino = document.getElementById("conv-lang-"+otro).value;
-  const txtPropio = document.getElementById("conv-texto-"+lado);
-  const txtOtro = document.getElementById("conv-texto-"+otro);
 
-  txtPropio.textContent = "⟳ Procesando...";
+  S.convLadoActivo = lado;
+  S.convUltimoLado = lado; // se mantiene tras detener, para poder enrutar la traducción final que llega después
+  setConvMicUI(lado, true);
+
   try {
-    const form = new FormData();
-    form.append("audio", blob, "audio." + getExt());
-    form.append("idioma", idiomaOrigen);
+    await abrirConvWS();
 
-    const r1 = await fetch(S.workerUrl + "/transcribir", {method:"POST", body:form});
-    if(!r1.ok){ toast("⚠️ No se pudo transcribir"); txtPropio.textContent = "Toca el micrófono para hablar"; return; }
-    const d1 = await r1.json();
-    const texto = d1.texto?.trim();
-    if(!texto){ txtPropio.textContent = "Toca el micrófono para hablar"; return; }
-    txtPropio.textContent = texto;
-
-    const r2 = await fetch(S.workerUrl + "/traducir", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({ texto, idiomaOrigen, idiomasDestino:[idiomaDestino] })
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true }
     });
-    if(!r2.ok){ toast("⚠️ No se pudo traducir"); return; }
-    const d2 = await r2.json();
-    const trad = d2.traducciones?.[idiomaDestino];
+    S.convStream = stream;
+
+    const ctx = new AudioContext({ sampleRate: 16000 });
+    const blob = new Blob([audioWorkletCode], { type: "application/javascript" });
+    const blobUrl = URL.createObjectURL(blob);
+    await ctx.audioWorklet.addModule(blobUrl);
+    const source = ctx.createMediaStreamSource(stream);
+    const worklet = new AudioWorkletNode(ctx, "audio-streamer");
+    worklet.port.onmessage = (e) => {
+      if(S.convWS?.readyState === WebSocket.OPEN && S.convLadoActivo === lado){
+        S.convWS.send(e.data);
+      }
+    };
+    source.connect(worklet);
+    S.convAudioWorklet = { ctx, worklet, source };
+
+    S.convWS.send(JSON.stringify({
+      tipo: "iniciar_stream",
+      lang: idiomaOrigen,
+      langDestino: idiomaDestino,
+      rol: "participante",
+      vozGenero: S.vozGenero
+    }));
+  } catch(e){
+    toast("⚠️ " + e.message);
+    detenerConvStream();
+  }
+}
+
+function detenerConvStream(){
+  const lado = S.convLadoActivo;
+  if(S.convWS && S.convWS.readyState === WebSocket.OPEN){
+    try { S.convWS.send(JSON.stringify({tipo:"fin_habla"})); } catch {}
+  }
+  if(S.convAudioWorklet){
+    try{ S.convAudioWorklet.source.disconnect(); }catch{}
+    try{ S.convAudioWorklet.ctx.close(); }catch{}
+    S.convAudioWorklet = null;
+  }
+  if(S.convStream){ S.convStream.getTracks().forEach(t=>t.stop()); S.convStream = null; }
+  S.convLadoActivo = null;
+  if(lado) setConvMicUI(lado, false);
+}
+
+function salirConversacion(){
+  detenerConvStream();
+  if(S.convWS){ try{ S.convWS.close(); }catch{} S.convWS = null; }
+  S.convCodigo = null;
+  S.convUltimoLado = null;
+  ir("home");
+}
+
+function manejarMensajeConversacion(msg){
+  // Usa el último lado que habló, no solo el que está activo ahora mismo: la
+  // traducción final puede llegar un instante después de soltar el micrófono.
+  const lado = S.convUltimoLado;
+  if(!lado) return;
+  const otro = lado === "a" ? "b" : "a";
+
+  if(msg.tipo === "transcripcion_parcial"){
+    document.getElementById("conv-texto-"+lado).textContent = msg.texto;
+    return;
+  }
+  if(msg.tipo === "traduccion_parcial"){
+    document.getElementById("conv-texto-"+otro).textContent = msg.texto;
+    return;
+  }
+  if(msg.tipo === "traduccion"){
+    document.getElementById("conv-texto-"+lado).textContent = msg.original;
+    const idiomaDestino = document.getElementById("conv-lang-"+otro).value;
+    const trad = msg.traducciones?.[idiomaDestino];
     if(trad){
-      txtOtro.textContent = trad;
+      document.getElementById("conv-texto-"+otro).textContent = trad;
       hablar(trad, idiomaDestino, S.vozGenero);
     }
-  } catch(e){
-    toast("⚠️ Error de red procesando audio");
-    txtPropio.textContent = "Toca el micrófono para hablar";
+    return;
+  }
+  if(msg.tipo === "error"){
+    toast("⚠️ " + msg.mensaje);
   }
 }
 
