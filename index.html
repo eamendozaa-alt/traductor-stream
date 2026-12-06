@@ -476,14 +476,40 @@ select option{background:#0f1729}
 
   <div style="flex:1;display:flex;flex-direction:column;min-height:0">
     <!-- Lado B: persona sentada enfrente — texto y botón girados 180° para que le queden derechos -->
-    <div style="flex:1;transform:rotate(180deg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;border-bottom:1px solid var(--card-border)">
+    <div style="flex:1;transform:rotate(180deg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;border-bottom:1px solid var(--card-border)">
       <div id="conv-texto-b" style="text-align:center;font-size:16px;max-width:90%">Toca el micrófono para hablar</div>
-      <button class="mic-btn-big mic-idle" id="conv-mic-b" onclick="toggleConvMic('b')" ontouchstart="event.preventDefault();toggleConvMic('b')">🎙️</button>
+      <div class="bars" id="conv-bars-b" style="color:var(--red)">
+        <div class="bar" style="height:30%;background:currentColor"></div>
+        <div class="bar" style="height:50%;background:currentColor"></div>
+        <div class="bar" style="height:70%;background:currentColor"></div>
+        <div class="bar" style="height:40%;background:currentColor"></div>
+        <div class="bar" style="height:60%;background:currentColor"></div>
+        <div class="bar" style="height:80%;background:currentColor"></div>
+        <div class="bar" style="height:45%;background:currentColor"></div>
+        <div class="bar" style="height:55%;background:currentColor"></div>
+      </div>
+      <div class="mic-ring">
+        <div id="conv-pulse-b" class="pulse-ring" style="display:none;pointer-events:none"></div>
+        <button class="mic-btn-big mic-idle" id="conv-mic-b" onclick="toggleConvMic('b')" ontouchstart="event.preventDefault();toggleConvMic('b')">🎙️</button>
+      </div>
     </div>
     <!-- Lado A: quien sostiene el celular -->
-    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px">
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px">
       <div id="conv-texto-a" style="text-align:center;font-size:16px;max-width:90%">Toca el micrófono para hablar</div>
-      <button class="mic-btn-big mic-idle" id="conv-mic-a" onclick="toggleConvMic('a')" ontouchstart="event.preventDefault();toggleConvMic('a')">🎙️</button>
+      <div class="bars" id="conv-bars-a" style="color:var(--red)">
+        <div class="bar" style="height:30%;background:currentColor"></div>
+        <div class="bar" style="height:50%;background:currentColor"></div>
+        <div class="bar" style="height:70%;background:currentColor"></div>
+        <div class="bar" style="height:40%;background:currentColor"></div>
+        <div class="bar" style="height:60%;background:currentColor"></div>
+        <div class="bar" style="height:80%;background:currentColor"></div>
+        <div class="bar" style="height:45%;background:currentColor"></div>
+        <div class="bar" style="height:55%;background:currentColor"></div>
+      </div>
+      <div class="mic-ring">
+        <div id="conv-pulse-a" class="pulse-ring" style="display:none;pointer-events:none"></div>
+        <button class="mic-btn-big mic-idle" id="conv-mic-a" onclick="toggleConvMic('a')" ontouchstart="event.preventDefault();toggleConvMic('a')">🎙️</button>
+      </div>
     </div>
   </div>
 </div>
@@ -513,7 +539,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-06.2";
+const APP_VERSION = "2026-12-06.3";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1267,10 +1293,14 @@ function detenerConvMic(){
 function setConvMicUI(lado, rec){
   const btn = document.getElementById("conv-mic-"+lado);
   const txt = document.getElementById("conv-texto-"+lado);
+  const bars = document.getElementById("conv-bars-"+lado);
+  const pulse = document.getElementById("conv-pulse-"+lado);
   if(!btn) return;
   btn.className = "mic-btn-big " + (rec ? "mic-rec" : "mic-idle");
   btn.textContent = rec ? "⏹" : "🎙️";
-  if(rec && txt) txt.textContent = "Escuchando...";
+  if(bars) bars.classList.toggle("active", rec);
+  if(pulse) pulse.style.display = rec ? "block" : "none";
+  if(txt) txt.textContent = rec ? "🔴 Grabando... toca de nuevo para enviar" : "Toca el micrófono para hablar";
 }
 
 async function procesarConversacion(lado, blob){
