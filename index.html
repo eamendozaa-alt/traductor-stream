@@ -539,7 +539,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-06.6";
+const APP_VERSION = "2026-12-06.7";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -771,7 +771,20 @@ function actualizarBotonEntrar(){
   btn.textContent = (S.rol === "orador" && S.codigoEsNuevo) ? "Crear sala nueva →" : "Entrar a la sala →";
 }
 
+// Los navegadores móviles (sobre todo iOS) bloquean el audio que no viene de
+// un toque directo del usuario. Como la traducción en voz llega después, por
+// WebSocket, de forma asíncrona, sin este desbloqueo el primer audio de cada
+// oyente/participante que entra a una sala puede quedarse mudo en silencio.
+function desbloquearAudio(){
+  try {
+    const a = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
+    a.volume = 0;
+    a.play().catch(()=>{});
+  } catch {}
+}
+
 async function iniciarSesion(){
+  desbloquearAudio();
   if(!S.workerUrl){toast("⚠️ Configura la URL del Worker primero");ir("setup");return;}
   S.codigo = document.getElementById("sala-codigo").value.trim().toUpperCase();
   if(S.codigo.length !== 4){toast("⚠️ El código debe tener 4 letras");return;}
@@ -1316,6 +1329,7 @@ function abrirConvWS(){
 }
 
 async function toggleConvMic(lado){
+  desbloquearAudio();
   if(S.convLadoActivo === lado){ detenerConvStream(); return; }
   if(S.convLadoActivo){ toast("Espera a que termine de hablar el otro lado"); return; }
 
