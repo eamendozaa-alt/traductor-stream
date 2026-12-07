@@ -546,7 +546,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-07.1";
+const APP_VERSION = "2026-12-07.2";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1062,6 +1062,7 @@ function abrirSala(){
   if(btnCerrar) btnCerrar.style.display = esOrador ? "" : "none";
   if(btnEliminar) btnEliminar.style.display = esOrador ? "" : "none";
   limpiarFeed("chat-feed");
+  setMicUI(false);
   ir("sala");
 }
 
@@ -1651,7 +1652,10 @@ function setMicUI(rec){
     btn.textContent = "🎙️";
     bars.classList.remove("active");
     if(pulse) pulse.style.display = "none";
-    label.textContent = "Toca para hablar";
+    // El Participante es ante todo un invitado que escucha al Orador — el
+    // micrófono sigue ahí por si quiere hablar, pero el texto por defecto
+    // no debe sugerir que su primera acción es grabar.
+    label.textContent = S.rol === "participante" ? "Escuchar al Orador" : "Toca para hablar";
     if(dot) dot.style.display = "none";
     document.getElementById("live-label-text").textContent = "Transcripción";
   }
