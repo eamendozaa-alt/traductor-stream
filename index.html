@@ -432,7 +432,14 @@ select option{background:#0f1729}
 
   <div class="oyente-wrap">
     <div class="oyente-flag" id="oyente-flag">🌐</div>
-    <div class="oyente-status" id="oyente-status">Esperando al orador...</div>
+
+    <!-- El oyente no habla, solo escucha: un botón propio para activarlo,
+         igual que el micrófono activa a Orador/Participante. -->
+    <div class="mic-ring" style="margin:4px auto 10px">
+      <div class="pulse-ring" id="oyente-pulse" style="display:none;border-color:var(--emerald)"></div>
+      <button class="mic-btn-big mic-idle" id="oyente-escuchar-btn" onclick="activarEscucha()">🎧</button>
+    </div>
+    <div class="oyente-status" id="oyente-status">Toca para escuchar al Orador</div>
 
     <div class="translation-live" id="oyente-translation-box">
       <div class="tl-orig" id="oyente-orig">—</div>
@@ -539,7 +546,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-06.7";
+const APP_VERSION = "2026-12-07.1";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -582,6 +589,7 @@ const S = {
   streamHablando: false,       // participante presionando el botón para hablar
   streamWS: null,              // WebSocket al Worker streaming (envío de audio)
   receptorWS: null,            // WebSocket de recepción (mensajes de otros)
+  oyenteEscuchaActiva: false,  // el oyente tocó "Escuchar al Orador"
   vozGenero: localStorage.getItem("eyc_voz") || "femenina",
   vozVelocidad: parseFloat(localStorage.getItem("eyc_vel")) || 1.15,
   altavozActivo: true,
@@ -1803,9 +1811,29 @@ function abrirOyente(){
   document.getElementById("oyente-code-display").textContent = S.codigo;
   const lang = LANGS.find(l=>l.c===S.langOyente);
   document.getElementById("oyente-flag").textContent = lang?.f || "🌐";
-  document.getElementById("oyente-status").textContent = `Escuchando en ${lang?.n||S.langOyente}`;
+  S.oyenteEscuchaActiva = false;
+  const btn = document.getElementById("oyente-escuchar-btn");
+  if(btn){ btn.classList.remove("mic-rec"); btn.classList.add("mic-idle"); }
+  const pulse = document.getElementById("oyente-pulse");
+  if(pulse) pulse.style.display = "none";
+  document.getElementById("oyente-status").textContent = "Toca para escuchar al Orador";
   limpiarFeed("oyente-feed");
   ir("oyente");
+}
+
+// El oyente toca este botón para empezar a escuchar: además de dar feedback
+// claro de que ya está activo, el toque directo desbloquea el audio en
+// navegadores móviles que bloquean sonido sin una interacción del usuario.
+function activarEscucha(){
+  desbloquearAudio();
+  S.oyenteEscuchaActiva = true;
+  const btn = document.getElementById("oyente-escuchar-btn");
+  if(btn){ btn.classList.remove("mic-idle"); btn.classList.add("mic-rec"); }
+  const pulse = document.getElementById("oyente-pulse");
+  if(pulse) pulse.style.display = "block";
+  const lang = LANGS.find(l=>l.c===S.langOyente);
+  document.getElementById("oyente-status").textContent = `Escuchando en ${lang?.n||S.langOyente}`;
+  toast("🎧 Escuchando al Orador");
 }
 
 let oyenteStatusTimer = null;
@@ -1831,8 +1859,8 @@ function recibirOyente(msg){
   bars.style.display = "flex";
   bars.classList.add("active");
 
-  // Reproducir traducción
-  hablarAcumulado(texto, S.langOyente, msg.vozGenero);
+  // Reproducir traducción (solo si ya tocó "Escuchar al Orador")
+  if(S.oyenteEscuchaActiva) hablarAcumulado(texto, S.langOyente, msg.vozGenero);
 
   // Resetear status después de 8s — si no llega otro chunk
   clearTimeout(oyenteStatusTimer);
@@ -2274,8 +2302,8 @@ function recibirOyenteStream(msg){
     }, 5000);
   }
 
-  // ── TTS AUTOMÁTICO por audífonos ──
-  hablarAcumulado(texto, S.langOyente, msg.vozGenero);
+  // ── TTS AUTOMÁTICO por audífonos (solo si ya tocó "Escuchar al Orador") ──
+  if(S.oyenteEscuchaActiva) hablarAcumulado(texto, S.langOyente, msg.vozGenero);
 }
 
 // ═══════════════════════════════════════════════════════════
