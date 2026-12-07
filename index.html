@@ -546,7 +546,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-07.3";
+const APP_VERSION = "2026-12-07.4";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -820,6 +820,7 @@ function conectarWS(){
   const miLang = S.rol === "oyente" ? S.langOyente : S.langOrigen;
   // Participante recibe en su idioma destino; orador y oyente en su idioma propio
   const recepLang = S.rol === "participante" ? S.langDestino : miLang;
+  S.recepLang = recepLang;
 
   // Oyentes Y Participantes se conectan via WS para recibir mensajes en tiempo real
   if(S.rol === "oyente" || S.rol === "participante"){
@@ -1068,6 +1069,7 @@ function abrirSala(){
   if(btnEliminar) btnEliminar.style.display = esOrador ? "" : "none";
   limpiarFeed("chat-feed");
   setMicUI(false);
+  if(S.rol === "participante") actualizarMicEscuchaUI();
   ir("sala");
 }
 
@@ -1144,12 +1146,38 @@ function toggleEscucharOtros(){
     btn.style.background = "";
     btn.title = "Escuchar otros";
     toast("🔊 Escuchando a quien hable");
+    // Si el WS de recepción se cayó (p.ej. "Sin conexión"), forzar reconexión
+    // ahora mismo en vez de esperar al reintento automático.
+    if(!S.receptorWS || S.receptorWS.readyState !== WebSocket.OPEN){
+      conectarReceptorStream(S.recepLang || S.langDestino || S.langOyente);
+    }
   } else {
     btn.textContent = "🔇";
     btn.style.opacity = "1";
     btn.style.background = "rgba(239,68,68,0.3)";
     detenerTTS();
     toast("🔇 Escuchar otros: OFF");
+  }
+  if(S.rol === "participante") actualizarMicEscuchaUI();
+}
+
+// Refleja en el botón central de micrófono del Participante el mismo estado
+// de "Escuchar otros", ya que ahí ese botón ahora sirve para activar/pausar
+// la escucha al Orador en vez de grabar.
+function actualizarMicEscuchaUI(){
+  const btn = document.getElementById("sala-mic");
+  const label = document.getElementById("sala-mic-label");
+  const pulse = document.getElementById("pulse-ring");
+  if(!btn || !label) return;
+  btn.textContent = "🎧";
+  if(S.altavozActivo){
+    btn.className = "mic-btn-big mic-rec";
+    if(pulse) pulse.style.display = "block";
+    label.textContent = "Escuchando al Orador — toca para silenciar";
+  } else {
+    btn.className = "mic-btn-big mic-idle";
+    if(pulse) pulse.style.display = "none";
+    label.textContent = "Escuchar al Orador";
   }
 }
 
@@ -1450,6 +1478,16 @@ async function toggleMic(){
   // Si Streaming activo y soy Participante — push to talk
   // En modo Streaming, el micrófono del participante funciona igual que el orador
   if(S.modoStream && S.rol === "participante") return;
+
+  // El Participante es ante todo un invitado que escucha al Orador: el botón
+  // central ya no graba su propia voz — activa/desactiva la escucha, igual
+  // que el botón "Escuchar otros", para que pueda escuchar a quien hable
+  // sin depender del teléfono de nadie más (ni del moderador).
+  if(S.rol === "participante"){
+    toggleEscucharOtros();
+    return;
+  }
+
   if(S.modoContinuo){ toggleModoContinuo(); return; }
 
   // Verificar por clase CSS mic-rec O por S.isRec
@@ -1836,15 +1874,29 @@ function abrirOyente(){
 // claro de que ya está activo, el toque directo desbloquea el audio en
 // navegadores móviles que bloquean sonido sin una interacción del usuario.
 function activarEscucha(){
-  desbloquearAudio();
-  S.oyenteEscuchaActiva = true;
+  S.oyenteEscuchaActiva = !S.oyenteEscuchaActiva;
   const btn = document.getElementById("oyente-escuchar-btn");
-  if(btn){ btn.classList.remove("mic-idle"); btn.classList.add("mic-rec"); }
   const pulse = document.getElementById("oyente-pulse");
-  if(pulse) pulse.style.display = "block";
   const lang = LANGS.find(l=>l.c===S.langOyente);
-  document.getElementById("oyente-status").textContent = `Escuchando en ${lang?.n||S.langOyente}`;
-  toast("🎧 Escuchando al Orador");
+  if(S.oyenteEscuchaActiva){
+    desbloquearAudio();
+    S.altavozActivo = true;
+    if(btn){ btn.classList.remove("mic-idle"); btn.classList.add("mic-rec"); }
+    if(pulse) pulse.style.display = "block";
+    document.getElementById("oyente-status").textContent = `Escuchando en ${lang?.n||S.langOyente}`;
+    toast("🎧 Escuchando al Orador");
+    // Si el WS de recepción se cayó ("Sin conexión"), reconectar ahora mismo
+    // en vez de depender solo del reintento automático.
+    if(!S.receptorWS || S.receptorWS.readyState !== WebSocket.OPEN){
+      conectarReceptorStream(S.langOyente);
+    }
+  } else {
+    if(btn){ btn.classList.remove("mic-rec"); btn.classList.add("mic-idle"); }
+    if(pulse) pulse.style.display = "none";
+    document.getElementById("oyente-status").textContent = "Toca para escuchar al Orador";
+    detenerTTS();
+    toast("🔇 Escucha pausada");
+  }
 }
 
 let oyenteStatusTimer = null;
