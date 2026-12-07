@@ -539,7 +539,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-06.5";
+const APP_VERSION = "2026-12-06.6";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1154,10 +1154,9 @@ function compartirSala(){
     ? S.codigo
     : document.getElementById("sala-codigo").value.trim().toUpperCase();
   if(codigo.length !== 4){ toast("⚠️ El código debe tener 4 letras"); return; }
-  // Un solo link para todos: cada quien pone su nombre y elige su idioma al entrar.
-  // Rol "participante": no solo escuchan, también pueden hablar y ser traducidos
-  // al idioma de los demás (conversación multi idioma real, no solo oyentes).
-  const url = linkSala(codigo, "participante", null);
+  // Un solo link para todos: cada quien pone su nombre y elige su idioma al entrar,
+  // uniéndose con el mismo rol que tiene seleccionado quien comparte en ese momento.
+  const url = linkSala(codigo, S.rol || "participante", null);
   const txt = `Únete al Traductor EyC 🌐\nSala: ${codigo}`;
   if(navigator.share){
     navigator.share({title:"Traductor EyC", text:txt, url}).catch(()=>{});
