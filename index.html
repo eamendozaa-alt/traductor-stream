@@ -546,7 +546,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-07.2";
+const APP_VERSION = "2026-12-07.3";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1046,14 +1046,19 @@ function mostrarPersonasConectadas(){
 // ═══════════════════════════════════════════════════════════
 function abrirSala(){
   S.enSala = true;
-  S.altavozActivo = true;
+  // "Escuchar otros" arranca APAGADO: hasta que la persona lo toque, no hay
+  // garantía de que el navegador (sobre todo en celular) deje sonar un audio
+  // que llega después por WebSocket sin que venga de un toque directo suyo.
+  // Así cualquiera — sea el Orador o un invitado Participante — activa por
+  // su cuenta el escuchar a quien esté hablando, sin depender de nadie más.
+  S.altavozActivo = false;
   S.escucharmeActivo = true;
   msgsProcesados = new Set();
   const lb = document.getElementById('live-badge');
   if(lb) lb.style.display = 'none';
   const btnOtros = document.getElementById("btn-escuchar-otros");
   const btnYo = document.getElementById("btn-escucharme");
-  if(btnOtros){ btnOtros.textContent = "🔊"; btnOtros.style.opacity = "1"; btnOtros.style.background = ""; }
+  if(btnOtros){ btnOtros.textContent = "🔇"; btnOtros.style.opacity = "1"; btnOtros.style.background = "rgba(239,68,68,0.3)"; btnOtros.title = "Escuchar otros (toca para activar)"; }
   if(btnYo){ btnYo.textContent = "🎧"; btnYo.style.opacity = "1"; btnYo.style.background = ""; }
   document.getElementById("sala-code-display").textContent = S.codigo;
   const esOrador = S.rol === "orador";
@@ -1133,10 +1138,12 @@ function toggleEscucharOtros(){
   S.altavozActivo = !S.altavozActivo;
   const btn = document.getElementById("btn-escuchar-otros");
   if(S.altavozActivo){
+    desbloquearAudio();
     btn.textContent = "🔊";
     btn.style.opacity = "1";
     btn.style.background = "";
-    toast("🔊 Escuchar otros: ON");
+    btn.title = "Escuchar otros";
+    toast("🔊 Escuchando a quien hable");
   } else {
     btn.textContent = "🔇";
     btn.style.opacity = "1";
@@ -2181,8 +2188,8 @@ function manejarMensajeStream(msg){
         const origEl = document.getElementById("oyente-orig");
         if(origEl) origEl.textContent = "✏️ " + msg.texto;
         document.getElementById("oyente-status").textContent = `${msg.nombre} está hablando...`;
-      } else if(S.rol === "participante"){
-        // Participante ve en el live-box quién está hablando
+      } else if(S.rol === "participante" || S.rol === "orador"){
+        // Participante u Orador ven en el live-box quién está hablando
         document.getElementById("live-text").textContent = `${msg.nombre}: ${msg.texto}`;
         document.getElementById("live-text").className = "live-text dim";
         document.getElementById("live-label-text").textContent = `${msg.nombre} hablando...`;
@@ -2248,11 +2255,17 @@ function manejarMensajeStream(msg){
       }
 
     } else if(S.rol === "orador"){
-      // Orador: mostrar en chat (sus propias traducciones)
       if(esMio){
+        // Mi propia traducción
         document.getElementById("live-text").textContent = msg.original;
         document.getElementById("live-text").className = "live-text";
         agregarBurbuja(msg, true);
+      } else {
+        // Un Participante habló — el Orador también puede escucharlo, igual
+        // que cualquier invitado (con el mismo botón "Escuchar otros").
+        const miTrad = msg.traducciones?.[S.langOrigen] || Object.values(msg.traducciones||{})[0];
+        agregarBurbuja(msg, false);
+        if(miTrad) hablarAcumulado(miTrad, S.langOrigen, msg.vozGenero);
       }
     }
     return;
