@@ -267,15 +267,7 @@ select option{background:#0f1729}
       <div class="rol-icon">💬</div>
       <div class="rol-info">
         <h3>Participante</h3>
-        <p>Conversación y reuniones. Hablas y escuchas.</p>
-      </div>
-      <div class="rol-check">✓</div>
-    </div>
-    <div class="rol-card" id="rol-oyente" onclick="selRol('oyente')">
-      <div class="rol-icon">👂</div>
-      <div class="rol-info">
-        <h3>Oyente</h3>
-        <p>Solo escuchas la traducción en tu idioma.</p>
+        <p>Invitado. Puedes hablar, o solo tocar "Escuchar" para recibir la traducción.</p>
       </div>
       <div class="rol-check">✓</div>
     </div>
@@ -546,7 +538,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-07.5";
+const APP_VERSION = "2026-12-07.6";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -750,12 +742,11 @@ function initHome(){
 
 function selRol(r){
   S.rol = r;
-  ["orador","participante","oyente"].forEach(x=>{
+  ["orador","participante"].forEach(x=>{
     document.getElementById("rol-"+x).classList.toggle("sel", x===r);
   });
-  document.getElementById("bloque-origen").style.display = r!=="oyente"?"block":"none";
-  document.getElementById("bloque-destino").style.display = (r==="participante"||r==="orador")?"block":"none";
-  document.getElementById("bloque-oyente-lang").style.display = r==="oyente"?"block":"none";
+  document.getElementById("bloque-origen").style.display = "block";
+  document.getElementById("bloque-destino").style.display = "block";
   const hint = document.getElementById("destino-hint");
   if(hint){
     hint.textContent = r==="orador"
@@ -1328,7 +1319,9 @@ const LINK_ENTRADA = (()=>{
     const q = new URLSearchParams(location.search);
     const sala = (q.get("sala")||"").trim().toUpperCase();
     if(!/^[A-Z0-9]{4}$/.test(sala)) return null;
-    const rol = ["orador","participante","oyente"].includes(q.get("rol")) ? q.get("rol") : "oyente";
+    // El rol "oyente" ya no es una opción aparte — un link viejo que lo traiga
+    // entra como Participante, que ya puede hablar o solo tocar "Escuchar".
+    const rol = q.get("rol") === "orador" ? "orador" : "participante";
     const idiomaParam = (q.get("idioma")||"").trim().toLowerCase();
     const idioma = LANGS.some(l => l.c === idiomaParam) ? idiomaParam : null;
     return {sala, rol, idioma};
