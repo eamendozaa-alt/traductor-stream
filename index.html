@@ -267,7 +267,7 @@ select option{background:#0f1729}
       <div class="rol-icon">💬</div>
       <div class="rol-info">
         <h3>Participante</h3>
-        <p>Invitado. Puedes hablar, o solo tocar "Escuchar" para recibir la traducción.</p>
+        <p>Conversación y reuniones. Hablas y escuchas.</p>
       </div>
       <div class="rol-check">✓</div>
     </div>
@@ -363,7 +363,7 @@ select option{background:#0f1729}
       <div id="live-dot" class="live-dot" style="display:none"></div>
       <span id="live-label-text">Transcripción</span>
     </div>
-    <div class="live-text dim" id="live-text">Toca el micrófono para escuchar...</div>
+    <div class="live-text dim" id="live-text">Toca el micrófono para empezar...</div>
   </div>
 
   <!-- Chat feed -->
@@ -530,7 +530,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-07.8";
+const APP_VERSION = "2026-12-07.9";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1442,22 +1442,32 @@ function manejarMensajeConversacion(msg){
 
 // ── Modo normal (toca para hablar) ──
 async function toggleMic(){
-  // El botón central ya no "graba para hablar": usa el micrófono del propio
-  // celular para CAPTAR y TRANSCRIBIR lo que el expositor está hablando, sin
-  // depender del teléfono de nadie más — igual para el Orador que para el
-  // Participante, que es ante todo alguien escuchando a quien habla.
-  if(S.modoStream){
-    detenerStream();
+  // El Orador usa el botón central para ESCUCHAR y TRANSCRIBIR lo que el
+  // expositor esté hablando (sin depender del teléfono de nadie más). El
+  // Participante mantiene su propósito original: conversación y reuniones,
+  // donde el botón central es para HABLAR (push-to-talk); para escuchar
+  // usa el botón aparte "Escuchar otros".
+  if(S.rol === "orador"){
+    if(S.modoStream){
+      detenerStream();
+      return;
+    }
+    try {
+      const test = await fetch(WORKER_STREAM_URL + "/ping", {signal: AbortSignal.timeout(3000)});
+      if(!test.ok) throw new Error("no ok");
+    } catch {
+      toast("⚠️ No se pudo conectar para escuchar");
+      return;
+    }
+    iniciarStream();
     return;
   }
-  try {
-    const test = await fetch(WORKER_STREAM_URL + "/ping", {signal: AbortSignal.timeout(3000)});
-    if(!test.ok) throw new Error("no ok");
-  } catch {
-    toast("⚠️ No se pudo conectar para escuchar");
-    return;
-  }
-  iniciarStream();
+
+  // Verificar por clase CSS mic-rec O por S.isRec
+  const btn = document.getElementById("sala-mic");
+  const estaActivo = btn?.classList.contains("mic-rec") || S.isRec;
+  if(estaActivo){ detenerMic(); return; }
+  iniciarMic();
 }
 
 async function iniciarMic(){
@@ -1660,9 +1670,10 @@ function setMicUI(rec){
     btn.textContent = "🎙️";
     bars.classList.remove("active");
     if(pulse) pulse.style.display = "none";
-    // Tanto el Orador como el Participante son ante todo alguien escuchando
-    // a quien esté hablando — el botón central ya no sugiere "grabar".
-    label.textContent = "Toca para escuchar";
+    // El Orador usa el botón central para escuchar y transcribir; el
+    // Participante lo mantiene como estaba: conversación y reuniones, para
+    // hablar (y usa "Escuchar otros" aparte para escuchar).
+    label.textContent = S.rol === "orador" ? "Toca para escuchar" : "Toca para hablar";
     if(dot) dot.style.display = "none";
     document.getElementById("live-label-text").textContent = "Transcripción";
   }
