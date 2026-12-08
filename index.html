@@ -363,7 +363,7 @@ select option{background:#0f1729}
       <div id="live-dot" class="live-dot" style="display:none"></div>
       <span id="live-label-text">Transcripción</span>
     </div>
-    <div class="live-text dim" id="live-text">Activa el micrófono para hablar...</div>
+    <div class="live-text dim" id="live-text">Toca el micrófono para escuchar...</div>
   </div>
 
   <!-- Chat feed -->
@@ -371,14 +371,6 @@ select option{background:#0f1729}
 
   <!-- Controles inferiores -->
   <div class="mic-bottom">
-    <!-- Modos -->
-    <div class="modo-row">
-      <button class="modo-btn off" id="btn-stream" onclick="toggleModoStream()">
-        <span class="modo-dot"></span>
-        <span id="stream-label">⚡ Streaming</span>
-      </button>
-    </div>
-
     <!-- Mic -->
     <div class="mic-area" style="margin-top:10px">
       <div class="bars" id="sala-bars" style="color:var(--indigo)">
@@ -538,7 +530,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-07.7";
+const APP_VERSION = "2026-12-07.8";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -582,9 +574,6 @@ const S = {
   streamWS: null,              // WebSocket al Worker streaming (envío de audio)
   receptorWS: null,            // WebSocket de recepción (mensajes de otros)
   oyenteEscuchaActiva: false,  // el oyente tocó "Escuchar al Orador"
-  escuchaTranscribeActiva: false, // Participante/Oyente usando su propio mic para transcribir al expositor
-  escuchaTranscribeWS: null,      // WebSocket de esa captura local (independiente de streamWS/receptorWS)
-  audioWorkletEscucha: null,      // AudioWorklet de esa captura local
   vozGenero: localStorage.getItem("eyc_voz") || "femenina",
   vozVelocidad: parseFloat(localStorage.getItem("eyc_vel")) || 1.15,
   altavozActivo: true,
@@ -1063,7 +1052,6 @@ function abrirSala(){
   if(btnEliminar) btnEliminar.style.display = esOrador ? "" : "none";
   limpiarFeed("chat-feed");
   setMicUI(false);
-  actualizarUIEscuchaTranscripcion(false);
   ir("sala");
 }
 
@@ -1154,119 +1142,9 @@ function toggleEscucharOtros(){
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// ESCUCHAR AL EXPOSITOR usando el propio micrófono — el Participante o el
-// Oyente activan su propio celular para CAPTAR el audio ambiente (la voz
-// de quien esté predicando/hablando cerca) y TRANSCRIBIRLO/traducirlo,
-// en vez de depender de que el teléfono del Orador esté transmitiendo.
-// Reutiliza el mismo pipeline robusto de streaming (Deepgram + traducción)
-// que ya usa el Orador, solo que aquí el "hablante" es quien escucha.
-// ═══════════════════════════════════════════════════════════
-async function toggleEscucharTranscribiendo(){
-  if(S.escuchaTranscribeActiva){
-    detenerEscucharTranscribiendo();
-    return;
-  }
-  await iniciarEscucharTranscribiendo();
-}
-
-async function iniciarEscucharTranscribiendo(){
-  desbloquearAudio();
-  S.altavozActivo = true;
-  S.oyenteEscuchaActiva = true;
-
-  // El Participante ya eligió su idioma de origen al entrar; el Oyente no
-  // elige "idioma del expositor", así que lo detectamos de quién figura
-  // como Orador en la sala (o español por defecto si aún no se sabe).
-  const langCaptura = S.rol === "oyente"
-    ? (S.personasEnSala?.find(p=>p.rol==="orador")?.lang || "es")
-    : (S.langOrigen || "es");
-  const langTraduccion = S.rol === "oyente" ? (S.langOyente || "en") : (S.langDestino || "en");
-
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true }
-    });
-
-    const wsUrl = WORKER_STREAM_URL
-      .replace("https://","wss://")
-      .replace("http://","ws://")
-      + `/stream/${S.codigo}?nombre=${encodeURIComponent(S.nombre)}&rol=${S.rol}&lang=${langCaptura}&vozGenero=${S.vozGenero}&clientId=${S.clientId}`;
-
-    const ws = new WebSocket(wsUrl);
-    S.escuchaTranscribeWS = ws;
-
-    ws.onopen = async () => {
-      const ctx = new AudioContext({ sampleRate: 16000 });
-      const blob = new Blob([audioWorkletCode], { type: "application/javascript" });
-      const blobUrl = URL.createObjectURL(blob);
-      await ctx.audioWorklet.addModule(blobUrl);
-
-      const source = ctx.createMediaStreamSource(stream);
-      const worklet = new AudioWorkletNode(ctx, "audio-streamer");
-      worklet.port.onmessage = (e) => {
-        if(ws.readyState === WebSocket.OPEN) ws.send(e.data);
-      };
-      source.connect(worklet);
-      S.audioWorkletEscucha = { ctx, worklet, source, stream };
-
-      ws.send(JSON.stringify({
-        tipo: "iniciar_stream",
-        lang: langCaptura,
-        langDestino: langTraduccion,
-        rol: S.rol,
-        vozGenero: S.vozGenero
-      }));
-
-      S.escuchaTranscribeActiva = true;
-      actualizarUIEscuchaTranscripcion(true);
-      toast("🎧 Transcribiendo lo que escuchas...");
-    };
-
-    ws.onmessage = (e) => {
-      try { manejarMensajeStream(JSON.parse(e.data)); } catch {}
-    };
-    ws.onclose = () => { if(S.escuchaTranscribeActiva) detenerEscucharTranscribiendo(); };
-    ws.onerror = () => { toast("⚠️ Error de conexión"); detenerEscucharTranscribiendo(); };
-
-  } catch(e){
-    toast("⚠️ Micrófono: " + e.message);
-  }
-}
-
-function detenerEscucharTranscribiendo(){
-  S.escuchaTranscribeActiva = false;
-  if(S.escuchaTranscribeWS){
-    try{ S.escuchaTranscribeWS.send(JSON.stringify({tipo:"detener_stream"})); }catch{}
-    try{ S.escuchaTranscribeWS.close(); }catch{}
-    S.escuchaTranscribeWS = null;
-  }
-  if(S.audioWorkletEscucha){
-    try{ S.audioWorkletEscucha.source.disconnect(); }catch{}
-    try{ S.audioWorkletEscucha.ctx.close(); }catch{}
-    try{ S.audioWorkletEscucha.stream.getTracks().forEach(t=>t.stop()); }catch{}
-    S.audioWorkletEscucha = null;
-  }
-  actualizarUIEscuchaTranscripcion(false);
-}
-
-function actualizarUIEscuchaTranscripcion(activo){
-  if(S.rol === "oyente"){
-    const btn = document.getElementById("oyente-escuchar-btn");
-    const pulse = document.getElementById("oyente-pulse");
-    if(btn){ btn.classList.toggle("mic-rec", activo); btn.classList.toggle("mic-idle", !activo); }
-    if(pulse) pulse.style.display = activo ? "block" : "none";
-    const statusEl = document.getElementById("oyente-status");
-    if(statusEl) statusEl.textContent = activo ? "Transcribiendo lo que escuchas..." : "Toca para escuchar";
-  } else {
-    const btn = document.getElementById("sala-mic");
-    const label = document.getElementById("sala-mic-label");
-    const pulse = document.getElementById("pulse-ring");
-    if(btn){ btn.className = activo ? "mic-btn-big mic-rec" : "mic-btn-big mic-idle"; btn.textContent = "🎧"; }
-    if(pulse) pulse.style.display = activo ? "block" : "none";
-    if(label) label.textContent = activo ? "🔴 Transcribiendo lo que escuchas..." : "Toca para escuchar";
-  }
-}
+// La captura de "Toca para escuchar" ahora vive en una sola implementación
+// (ver iniciarStream/detenerStream más abajo) — ya no hay un botón aparte
+// de "⚡ Streaming": el botón central del micrófono hace exactamente lo mismo.
 
 function toggleEscucharme(){
   S.escucharmeActivo = !S.escucharmeActivo;
@@ -1564,15 +1442,22 @@ function manejarMensajeConversacion(msg){
 
 // ── Modo normal (toca para hablar) ──
 async function toggleMic(){
-  // Si el streaming continuo (⚡) ya está activo, el micrófono ya se está
-  // enviando solo — tocar el botón central no debe abrir una segunda captura.
-  if(S.modoStream) return;
-
   // El botón central ya no "graba para hablar": usa el micrófono del propio
   // celular para CAPTAR y TRANSCRIBIR lo que el expositor está hablando, sin
   // depender del teléfono de nadie más — igual para el Orador que para el
   // Participante, que es ante todo alguien escuchando a quien habla.
-  toggleEscucharTranscribiendo();
+  if(S.modoStream){
+    detenerStream();
+    return;
+  }
+  try {
+    const test = await fetch(WORKER_STREAM_URL + "/ping", {signal: AbortSignal.timeout(3000)});
+    if(!test.ok) throw new Error("no ok");
+  } catch {
+    toast("⚠️ No se pudo conectar para escuchar");
+    return;
+  }
+  iniciarStream();
 }
 
 async function iniciarMic(){
@@ -1938,17 +1823,14 @@ function abrirOyente(){
   const lang = LANGS.find(l=>l.c===S.langOyente);
   document.getElementById("oyente-flag").textContent = lang?.f || "🌐";
   S.oyenteEscuchaActiva = false;
-  actualizarUIEscuchaTranscripcion(false);
   limpiarFeed("oyente-feed");
   ir("oyente");
 }
 
-// El oyente toca este botón para empezar a escuchar: en vez de solo esperar
-// un mensaje que venga por la red, usa el micrófono del propio celular para
-// CAPTAR y TRANSCRIBIR lo que el expositor está hablando (ver
-// toggleEscucharTranscribiendo), sin depender del teléfono de nadie más.
+// El rol Oyente ya no es alcanzable desde la UI (se fusionó con Participante),
+// pero esta pantalla queda como respaldo si algo externo la referenciara.
 async function activarEscucha(){
-  await toggleEscucharTranscribiendo();
+  await toggleMic();
 }
 
 let oyenteStatusTimer = null;
@@ -2120,38 +2002,7 @@ class AudioStreamer extends AudioWorkletProcessor {
 registerProcessor('audio-streamer', AudioStreamer);
 `;
 
-async function toggleModoStream(){
-  if(S.modoStream){
-    detenerStream();
-    return;
-  }
-  // Cambiar botón INMEDIATAMENTE
-  const btnStream = document.getElementById("btn-stream");
-  btnStream.className = "modo-btn on amber";
-  btnStream.style.cssText = "background:#f59e0b !important;color:#000 !important;border:2px solid #f59e0b !important;box-shadow:0 0 16px rgba(245,158,11,.6) !important;font-weight:700 !important";
-  document.getElementById("stream-label").textContent = "⏹ DETENER";
-
-  try {
-    const test = await fetch(WORKER_STREAM_URL + "/ping", {signal: AbortSignal.timeout(3000)});
-    if(!test.ok) throw new Error("no ok");
-  } catch {
-    // Revertir botón si falla
-    btnStream.className = "modo-btn off";
-    btnStream.style.cssText = "";
-    document.getElementById("stream-label").textContent = "⚡ Streaming";
-    toast("⚠️ Worker Streaming no disponible");
-    return;
-  }
-  iniciarStream();
-}
-
 async function iniciarStream(){
-  // Cambiar botón INMEDIATAMENTE al tocar
-  const btnStream = document.getElementById("btn-stream");
-  btnStream.className = "modo-btn on amber";
-  btnStream.style.cssText = "background:#f59e0b;color:#000;border:2px solid #f59e0b;box-shadow:0 0 16px rgba(245,158,11,.6);font-weight:700";
-  document.getElementById("stream-label").textContent = "⏹ DETENER";
-
   try {
     // 1. Conectar WebSocket al Worker Streaming
     const wsUrl = WORKER_STREAM_URL
@@ -2200,15 +2051,12 @@ async function iniciarStream(){
       const lb = document.getElementById('live-badge');
       if(lb) lb.style.display = 'flex';
       setMicUI(true);
-      // setMicUI ya puso una etiqueta genérica — la reemplazamos con una que diga
-      // en qué idioma está hablando cada quien (clave para que una conversación
-      // bilingüe quede clara: cada persona ve en qué idioma la están escuchando).
-      const lO = LANGS.find(l=>l.c===S.langOrigen);
-      document.getElementById("sala-mic-label").textContent = S.rol === "participante"
-        ? `🔴 En vivo — hablando en ${lO?.f||""} ${lO?.n||""}`
-        : "🔴 En vivo — traduciendo en tiempo real";
+      // setMicUI ya puso una etiqueta genérica de "grabando" — la reemplazamos
+      // porque aquí no se está "grabando para enviar": se está escuchando y
+      // transcribiendo en vivo lo que el expositor esté hablando.
+      document.getElementById("sala-mic-label").textContent = "🔴 Escuchando y transcribiendo...";
       actualizarWsStatus();
-      toast("⚡ Streaming activado");
+      toast("🎧 Escuchando al expositor...");
     };
 
     ws.onmessage = (e) => {
@@ -2251,13 +2099,9 @@ function detenerStream(){
   if(S.streamActivo){ S.streamActivo.getTracks().forEach(t=>t.stop()); S.streamActivo = null; }
   actualizarWsStatus();
   setMicUI(false);
-  const btnStream2 = document.getElementById("btn-stream");
-  btnStream2.className = "modo-btn off";
-  btnStream2.style.cssText = "";
-  document.getElementById("stream-label").textContent = "⚡ Streaming";
   const lb2 = document.getElementById('live-badge');
   if(lb2) lb2.style.display = 'none';
-  toast("Streaming detenido");
+  toast("🔇 Dejaste de escuchar");
 }
 
 function manejarMensajeStream(msg){
@@ -2335,9 +2179,8 @@ function manejarMensajeStream(msg){
         document.getElementById("live-text").className = "live-text";
         document.getElementById("live-label-text").textContent = "Transcripción";
         agregarBurbuja(msg, true);
-        // Reproducir la traducción de lo que captó mi propio micrófono —
-        // tanto en modo streaming como usando "Toca para escuchar".
-        if((S.modoStream || S.escuchaTranscribeActiva) && S.escucharmeActivo){
+        // Reproducir la traducción de lo que captó mi propio micrófono.
+        if(S.modoStream && S.escucharmeActivo){
           const miTradPropia = msg.traducciones?.[S.langDestino];
           if(miTradPropia) hablar(miTradPropia, S.langDestino);
         }
@@ -2366,7 +2209,7 @@ function manejarMensajeStream(msg){
         document.getElementById("live-text").textContent = msg.original;
         document.getElementById("live-text").className = "live-text";
         agregarBurbuja(msg, true);
-        if((S.modoStream || S.escuchaTranscribeActiva) && S.escucharmeActivo){
+        if(S.modoStream && S.escucharmeActivo){
           const miTradPropia = msg.traducciones?.[S.langDestino] || Object.values(msg.traducciones||{})[0];
           if(miTradPropia) hablar(miTradPropia, S.langDestino);
         }
