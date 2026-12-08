@@ -538,7 +538,7 @@ const LANGS = [
 // ESTADO
 // ═══════════════════════════════════════════════════════════
 // Súbele el número cada vez que publiques cambios: así las apps abiertas avisan "Nueva versión".
-const APP_VERSION = "2026-12-07.6";
+const APP_VERSION = "2026-12-07.7";
 const WORKER_URL = "https://traductor-eyc.ea-mendoza-a.workers.dev";
 
 // Voces Deepgram Aura-2 confirmadas
@@ -1063,7 +1063,7 @@ function abrirSala(){
   if(btnEliminar) btnEliminar.style.display = esOrador ? "" : "none";
   limpiarFeed("chat-feed");
   setMicUI(false);
-  if(S.rol === "participante") actualizarUIEscuchaTranscripcion(false);
+  actualizarUIEscuchaTranscripcion(false);
   ir("sala");
 }
 
@@ -1564,26 +1564,15 @@ function manejarMensajeConversacion(msg){
 
 // ── Modo normal (toca para hablar) ──
 async function toggleMic(){
-  // Si Streaming activo y soy Participante — push to talk
-  // En modo Streaming, el micrófono del participante funciona igual que el orador
-  if(S.modoStream && S.rol === "participante") return;
+  // Si el streaming continuo (⚡) ya está activo, el micrófono ya se está
+  // enviando solo — tocar el botón central no debe abrir una segunda captura.
+  if(S.modoStream) return;
 
-  // El Participante es ante todo un invitado que escucha al Orador: el botón
-  // central ya no graba su propia voz — usa el micrófono del celular para
-  // CAPTAR y TRANSCRIBIR lo que el expositor está hablando, sin depender
-  // del teléfono de nadie más (ni del moderador).
-  if(S.rol === "participante"){
-    toggleEscucharTranscribiendo();
-    return;
-  }
-
-  if(S.modoContinuo){ toggleModoContinuo(); return; }
-
-  // Verificar por clase CSS mic-rec O por S.isRec
-  const btn = document.getElementById("sala-mic");
-  const estaActivo = btn?.classList.contains("mic-rec") || S.isRec;
-  if(estaActivo){ detenerMic(); return; }
-  iniciarMic();
+  // El botón central ya no "graba para hablar": usa el micrófono del propio
+  // celular para CAPTAR y TRANSCRIBIR lo que el expositor está hablando, sin
+  // depender del teléfono de nadie más — igual para el Orador que para el
+  // Participante, que es ante todo alguien escuchando a quien habla.
+  toggleEscucharTranscribiendo();
 }
 
 async function iniciarMic(){
@@ -1786,10 +1775,9 @@ function setMicUI(rec){
     btn.textContent = "🎙️";
     bars.classList.remove("active");
     if(pulse) pulse.style.display = "none";
-    // El Participante es ante todo un invitado que escucha al Orador — el
-    // micrófono sigue ahí por si quiere hablar, pero el texto por defecto
-    // no debe sugerir que su primera acción es grabar.
-    label.textContent = S.rol === "participante" ? "Toca para escuchar" : "Toca para hablar";
+    // Tanto el Orador como el Participante son ante todo alguien escuchando
+    // a quien esté hablando — el botón central ya no sugiere "grabar".
+    label.textContent = "Toca para escuchar";
     if(dot) dot.style.display = "none";
     document.getElementById("live-label-text").textContent = "Transcripción";
   }
@@ -2373,10 +2361,15 @@ function manejarMensajeStream(msg){
 
     } else if(S.rol === "orador"){
       if(esMio){
-        // Mi propia traducción
+        // Mi propia traducción — incluye lo que haya captado mi propio
+        // micrófono al tocar "Toca para escuchar", igual que el Participante.
         document.getElementById("live-text").textContent = msg.original;
         document.getElementById("live-text").className = "live-text";
         agregarBurbuja(msg, true);
+        if((S.modoStream || S.escuchaTranscribeActiva) && S.escucharmeActivo){
+          const miTradPropia = msg.traducciones?.[S.langDestino] || Object.values(msg.traducciones||{})[0];
+          if(miTradPropia) hablar(miTradPropia, S.langDestino);
+        }
       } else {
         // Un Participante habló — el Orador también puede escucharlo, igual
         // que cualquier invitado (con el mismo botón "Escuchar otros").
